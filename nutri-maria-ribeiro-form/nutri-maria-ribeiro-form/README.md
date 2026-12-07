@@ -78,6 +78,8 @@ Quando o Grupo VIP existir:
 
 O que a CAPI envia: telefone com DDI e nome, sempre em SHA-256 (nunca em texto), mais `fbp`, `fbc` e `fbclid` quando existirem. `ViewContent` e `FormStep` continuam só no Pixel, porque ainda não há telefone para melhorar o match.
 
+Anti-duplicata e anti-travamento: `LeadParcial` e `Lead` disparam só uma vez por sessão, mesmo que o usuário volte e avance de novo. O envio para a CAPI é fire-and-forget com `keepalive` (a tela final e o link do WhatsApp não esperam a Meta responder), e no servidor a CAPI roda em paralelo com o Supabase, com timeout de 4 s.
+
 ## 5. Como trocar a senha do dashboard
 
 1. Na Vercel, vá em **Settings > Environment Variables**, edite `DASHBOARD_PASSWORD`.
