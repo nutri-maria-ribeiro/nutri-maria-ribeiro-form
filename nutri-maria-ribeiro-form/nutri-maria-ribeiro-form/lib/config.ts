@@ -8,6 +8,19 @@ export const WHATSAPP_NUMBER = '5521997514370';
 export const WHATSAPP_URL =
   'https://wa.me/5521997514370?text=Oi%20Maria%2C%20preenchi%20o%20seu%20formul%C3%A1rio%20e%20queria%20saber%20mais%20sobre%20o%20seu%20acompanhamento.';
 
+/**
+ * Link do WhatsApp por lead (Fase 1 — fechar o ciclo).
+ * Quando há código do lead (ex.: NR-8F3K2A), o texto pré-preenchido
+ * inclui o código, para a conversa chegar identificada e o dashboard
+ * saber qual lead, qual anúncio e se era Sim (preparado) ou Não.
+ * Sem código, volta ao texto genérico de antes.
+ */
+export function buildWhatsAppUrl(leadCodeValue?: string | null): string {
+  if (!leadCodeValue) return WHATSAPP_URL;
+  const text = `Oi Maria, preenchi o seu formulário (código ${leadCodeValue}) e queria saber mais sobre o seu acompanhamento.`;
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
+
 // Grupo VIP no WhatsApp — AINDA NÃO EXISTE.
 // Deixe vazio enquanto não houver grupo. Quando criar o grupo, cole aqui
 // o link de convite (ex.: https://chat.whatsapp.com/...) e a tela final
