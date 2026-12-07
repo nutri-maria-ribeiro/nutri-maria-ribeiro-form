@@ -5,6 +5,7 @@ Formulário próprio (substituto do Tally) com salvamento progressivo, Meta Pixe
 - **Formulário:** introdução + nome + WhatsApp (+55 Brasil) + objetivos + desafios + Sim/Não sobre investir.
 - **Salvamento progressivo:** ao avançar da pergunta de WhatsApp, o lead já é criado como **parcial** no Supabase. Cada etapa atualiza o mesmo registro (`session_id`). Quem abandona aparece no dashboard para recuperação.
 - **Pixel Meta:** conjunto de dados `1011928334024884`. Eventos: `PageView`, `ViewContent`, `FormStep` (cada etapa), `LeadParcial` (nome + WhatsApp), `Lead` (completou), `LeadQualificado` (Sim), `Contact` / `WhatsAppClick` (botão final Sim).
+- **Conversions API (CAPI):** os eventos de valor (`LeadParcial`, `Lead`, `LeadQualificado`, `Contact`/`WhatsAppClick`) também são enviados pelo servidor, com telefone e nome criptografados em SHA-256, `fbp`/`fbc` e `fbclid`. O navegador e o servidor usam o mesmo `event_id`, para a Meta deduplicar. Sem `META_CAPI_ACCESS_TOKEN` na Vercel, a CAPI fica desligada e só o Pixel dispara. Confirme em `https://SEU-PROJETO.vercel.app/api/meta` — `configured` deve ser `true`.
 - **Dashboard:** `/dashboard`, protegido por senha. KPIs, funil por etapa, tabela de leads com filtros Todos / Parciais / Sim / Não, busca, botão para chamar no WhatsApp e exportação CSV.
 - **Grupo VIP:** ainda não existe. A tela final do caminho **Não** não tem botão quebrado — mostra apenas “Grupo VIP em breve”. Veja abaixo como ativar depois.
 
@@ -43,6 +44,7 @@ git push -u origin main
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` = anon key do Supabase
    - `NEXT_PUBLIC_PIXEL_ID` = `1011928334024884`
    - `DASHBOARD_PASSWORD` = uma senha forte, só sua (ex.: gerada num gerenciador de senhas)
+   - `META_CAPI_ACCESS_TOKEN` = token da API de Conversões (veja a seção 6). Sem ele, a CAPI fica desligada.
 4. Clique em **Deploy**. O formulário fica em `https://SEU-PROJETO.vercel.app` e o dashboard em `https://SEU-PROJETO.vercel.app/dashboard`.
 
 ### Rodar localmente
@@ -65,6 +67,16 @@ Quando o Grupo VIP existir:
    ```
 3. Faça commit + push. A Vercel redeploya sozinha e o botão **“Entrar no Grupo VIP”** passa a aparecer na tela final do caminho **Não**.
 4. Nunca use o placeholder `https://wa.me/SEU_LINK_AQUI` — ele era o link quebrado do Tally original.
+
+## 6. Ativar a Conversions API (CAPI)
+
+1. No Gerenciador de Eventos da Meta, abra o conjunto de dados `1011928334024884` > **Configurações** > **API de Conversões** > **Gerar token de acesso**. Copie o token.
+2. Na Vercel, vá em **Settings > Environment Variables** e adicione `META_CAPI_ACCESS_TOKEN` com esse token (Production). **Nunca** coloque esse token no código, no GitHub ou com prefixo `NEXT_PUBLIC_`.
+3. Faça um redeploy (**Deployments > … > Redeploy**).
+4. Para testar sem afetar as campanhas, copie o **código de evento de teste** em Gerenciador de Eventos > **Testar eventos** e adicione `META_TEST_EVENT_CODE` na Vercel também. Depois do teste, remova essa variável e redeploye.
+5. Confirme: abra `https://SEU-PROJETO.vercel.app/api/meta` — deve mostrar `"configured": true`. Depois preencha o formulário de teste e veja os eventos chegando em **Testar eventos** com origem **navegador + servidor** e o selo de deduplicação.
+
+O que a CAPI envia: telefone com DDI e nome, sempre em SHA-256 (nunca em texto), mais `fbp`, `fbc` e `fbclid` quando existirem. `ViewContent` e `FormStep` continuam só no Pixel, porque ainda não há telefone para melhorar o match.
 
 ## 5. Como trocar a senha do dashboard
 
