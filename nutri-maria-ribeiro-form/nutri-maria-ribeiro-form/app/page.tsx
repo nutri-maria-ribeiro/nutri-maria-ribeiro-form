@@ -150,7 +150,7 @@ export default function Home() {
 
       <div className="mt-8 w-full">
         {step === 'intro' && (
-          <section className="text-center">
+          <section className="text-left">
             <h1 className="text-2xl font-bold leading-snug text-neutral-900 sm:text-3xl">
               Você já tentou de tudo pra emagrecer, mas sente que nada realmente funciona?
             </h1>
@@ -350,7 +350,7 @@ export default function Home() {
         )}
 
         {step === 'final' && investir === 'Sim' && (
-          <section className="text-center">
+          <section className="text-left">
             <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="mx-auto w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Fico muito feliz com a sua decisão de priorizar a sua saúde!</h2>
@@ -362,7 +362,7 @@ export default function Home() {
         )}
 
         {step === 'final' && investir === 'Não' && (
-          <section className="text-center">
+          <section className="text-left">
             <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="mx-auto w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Entendo perfeitamente! Fico muito grata por compartilhar seus desafios comigo.</h2>
@@ -380,7 +380,7 @@ export default function Home() {
         )}
       </div>
 
-      <p className="mt-10 text-center text-xs text-neutral-400">Maria Ribeiro Nutricionista — Tijuca, Rio de Janeiro</p>
+      <p className="mt-10 text-left text-xs text-neutral-400">Maria Ribeiro Nutricionista — Tijuca, Rio de Janeiro</p>
     </main>
   );
 }
