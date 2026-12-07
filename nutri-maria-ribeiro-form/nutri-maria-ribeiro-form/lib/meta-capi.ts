@@ -64,13 +64,18 @@ export type CapiEventInput = {
   clientUserAgent?: string | null;
   sourceUrl?: string | null;
   customData?: Record<string, unknown>;
+  // Fase 1 — venda no WhatsApp: a conversão aconteceu numa conversa,
+  // não numa página. Padrão é 'website' (funil do formulário).
+  actionSource?: 'website' | 'business_messaging' | 'chat';
+  messagingChannel?: 'whatsapp';
 };
 
 type CapiPayloadEvent = {
   event_name: string;
   event_time: number;
   event_id: string;
-  action_source: 'website';
+  action_source: 'website' | 'business_messaging' | 'chat';
+  messaging_channel?: 'whatsapp';
   event_source_url?: string;
   user_data: Record<string, unknown>;
   custom_data?: Record<string, unknown>;
@@ -93,10 +98,15 @@ function buildPayloadEvent(input: CapiEventInput): CapiPayloadEvent {
     event_name: input.eventName,
     event_time: input.eventTime || Math.floor(Date.now() / 1000),
     event_id: input.eventId,
-    action_source: 'website',
+    action_source: input.actionSource || 'website',
     user_data: userData,
   };
-  if (input.sourceUrl) event.event_source_url = input.sourceUrl;
+  // business_messaging é o caminho da Meta para conversões que nascem
+  // de uma conversa (WhatsApp). Não há página: sem event_source_url.
+  if (input.actionSource === 'business_messaging' && input.messagingChannel) {
+    event.messaging_channel = input.messagingChannel;
+  }
+  if (input.sourceUrl && input.actionSource !== 'business_messaging') event.event_source_url = input.sourceUrl;
   if (input.customData && Object.keys(input.customData).length > 0) event.custom_data = input.customData;
   return event;
 }
@@ -141,6 +151,47 @@ export async function sendCapiEvents(
 
 export async function sendCapiEvent(input: CapiEventInput) {
   return sendCapiEvents([input]);
+}
+
+/**
+ * Fase 1 — evento de venda (Purchase) para a Conversions API.
+ * A venda foi fechada numa conversa de WhatsApp, então o evento vai
+ * como business_messaging/whatsapp, com o telefone hasheado e, quando
+ * o lead guardou, fbp/fbc/fbclid do clique que o trouxe. O event_id é
+ * o sale_event_id gravado no lead: reenviar com o mesmo id não duplica.
+ */
+export function saleCapiInput(args: {
+  eventId: string;
+  eventTime: number;
+  phone: string | null;
+  nome: string | null;
+  fbclid?: string | null;
+  fbp?: string | null;
+  fbc?: string | null;
+  value: number;
+  salePlan: string;
+  leadStatus?: string | null;
+}): CapiEventInput {
+  return {
+    eventName: 'Purchase',
+    eventId: args.eventId,
+    eventTime: args.eventTime,
+    phone: args.phone,
+    nome: args.nome,
+    fbclid: args.fbclid ?? null,
+    fbp: args.fbp ?? null,
+    fbc: args.fbc ?? null,
+    actionSource: 'business_messaging',
+    messagingChannel: 'whatsapp',
+    customData: {
+      value: args.value,
+      currency: 'BRL',
+      content_name: 'Venda pacote Nutri Maria Ribeiro',
+      content_type: 'product',
+      sale_plan: args.salePlan,
+      lead_status: args.leadStatus ?? undefined,
+    },
+  };
 }
 
 /**
