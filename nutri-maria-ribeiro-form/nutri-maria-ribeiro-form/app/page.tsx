@@ -31,6 +31,10 @@ export default function Home() {
   const sessionRef = useRef('');
   const attributionRef = useRef<Record<string, string | null>>({});
   const viewedRef = useRef(false);
+  // Travas anti-duplicata por sessão: LeadParcial e Lead só disparam uma
+  // vez, mesmo que o usuário volte e avance de novo na mesma sessão.
+  const parcialSentRef = useRef(false);
+  const submittedRef = useRef(false);
 
   useEffect(() => {
     sessionRef.current = getOrCreateSessionId();
@@ -64,9 +68,12 @@ export default function Home() {
     extra?: { eventId?: string; phone?: string | null; nome?: string | null; lead_status?: string | null },
   ) {
     try {
+      // keepalive: o envio continua mesmo se a página navegar para fora
+      // (caso do clique no WhatsApp) ou o usuário fechar a aba.
       await fetch('/api/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
         body: JSON.stringify({
           session_id: sessionRef.current,
           event_name: eventName,
@@ -111,6 +118,7 @@ export default function Home() {
         await fetch('/api/leads', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          keepalive: true,
           body: JSON.stringify(payload),
         });
       } catch {
@@ -136,6 +144,9 @@ export default function Home() {
       setError('Escolha Sim ou Não para continuar.');
       return;
     }
+    // Trava de reenvio: um Lead por sessão, mesmo com duplo clique.
+    if (submittedRef.current) return;
+    submittedRef.current = true;
     setSubmitting(true);
     const isSim = investir === 'Sim';
     await saveLead({
@@ -149,8 +160,11 @@ export default function Home() {
     const phone = whatsapp ? `+55 ${phoneDigits(whatsapp)}` : null;
     trackLead({ content_name: 'Formulario completo', lead_status: isSim ? 'preparado' : 'nao_preparado' }, leadEventId);
     if (isSim) trackLeadQualificado({ lead_status: 'preparado' }, qualifiedEventId);
-    await sendEvent('Lead', 'investir', { eventId: leadEventId, phone, nome, lead_status: isSim ? 'preparado' : 'nao_preparado' });
-    if (isSim) await sendEvent('LeadQualificado', 'investir', { eventId: qualifiedEventId, phone, nome, lead_status: 'preparado' });
+    // Fire-and-forget de propósito: a tela final aparece na hora, sem
+    // esperar o servidor falar com a Meta. O envio continua em segundo
+    // plano (keepalive) e o evento do navegador já foi disparado acima.
+    void sendEvent('Lead', 'investir', { eventId: leadEventId, phone, nome, lead_status: isSim ? 'preparado' : 'nao_preparado' });
+    if (isSim) void sendEvent('LeadQualificado', 'investir', { eventId: qualifiedEventId, phone, nome, lead_status: 'preparado' });
     setSubmitting(false);
     setStep('final');
   }
@@ -159,8 +173,12 @@ export default function Home() {
     const waEventId = newEventId();
     const phone = whatsapp ? `+55 ${phoneDigits(whatsapp)}` : null;
     trackWhatsAppClick(undefined, waEventId);
-    await sendEvent('WhatsAppClick', 'final', { eventId: waEventId, phone, nome });
-    await saveLead({ whatsapp_clicked: true, status: 'completo', lead_status: 'preparado', last_step: 'investir' });
+    // Fire-and-forget + keepalive: o link <a> navega para o WhatsApp
+    // imediatamente e NÃO pode esperar a resposta do servidor, senão o
+    // envio era cortado pela navegação. O saveLead também vai em
+    // segundo plano pelo mesmo motivo.
+    void sendEvent('WhatsAppClick', 'final', { eventId: waEventId, phone, nome });
+    void saveLead({ whatsapp_clicked: true, status: 'completo', lead_status: 'preparado', last_step: 'investir' });
     // A navegação é feita pelo próprio link <a>, não por window.open,
     // para não ser bloqueada como pop-up.
   }
@@ -263,10 +281,15 @@ export default function Home() {
                   // Ponto-chave do salvamento progressivo: a partir daqui
                   // o lead já existe no banco, mesmo que abandone depois.
                   await saveLead({ last_step: 'whatsapp', status: 'parcial' });
-                  const parcialEventId = newEventId();
-                  const phone = `+55 ${phoneDigits(whatsapp)}`;
-                  trackLeadParcial({ step: 'whatsapp' }, parcialEventId);
-                  await sendEvent('LeadParcial', 'whatsapp', { eventId: parcialEventId, phone, nome });
+                  // LeadParcial só uma vez por sessão: se o usuário voltar
+                  // e avançar de novo, não dispara outro evento no Meta.
+                  if (!parcialSentRef.current) {
+                    parcialSentRef.current = true;
+                    const parcialEventId = newEventId();
+                    const phone = `+55 ${phoneDigits(whatsapp)}`;
+                    trackLeadParcial({ step: 'whatsapp' }, parcialEventId);
+                    void sendEvent('LeadParcial', 'whatsapp', { eventId: parcialEventId, phone, nome });
+                  }
                   goTo('objetivos');
                 }}
                 className="flex-1 rounded-full bg-[#50BF41] py-3.5 font-bold uppercase text-white"
