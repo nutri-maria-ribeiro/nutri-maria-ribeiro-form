@@ -71,5 +71,7 @@ export function trackLeadQualificado(params?: Record<string, unknown>, eventId?:
 
 export function trackWhatsAppClick(params?: Record<string, unknown>, eventId?: string) {
   safeTrack('track', 'Contact', { ...(params || {}), content_name: 'WhatsApp Sim' }, withEventId(eventId));
-  safeTrack('trackCustom', 'WhatsAppClick', params, withEventId(eventId));
+  // content_name também no WhatsAppClick, igual ao servidor (antes o
+  // evento do navegador chegava sem parâmetro no Testar Eventos).
+  safeTrack('trackCustom', 'WhatsAppClick', { ...(params || {}), content_name: 'WhatsApp Sim' }, withEventId(eventId));
 }
