@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DESAFIOS, LOGO_URL, OBJETIVOS, VIP_GROUP_URL, WHATSAPP_URL } from '@/lib/config';
-import { loadPixel, trackFormStep, trackLead, trackLeadParcial, trackLeadQualificado, trackViewContent, trackWhatsAppClick } from '@/lib/pixel';
-import { getAttribution, getOrCreateSessionId, isValidBrazilianPhone, maskPhone, phoneDigits } from '@/lib/utils';
+import { DESAFIOS, LOGO_URL, OBJETIVOS, VIP_GROUP_URL, buildWhatsAppUrl } from '@/lib/config';
+import { loadPixel, trackLead, trackViewContent, trackWhatsAppClick } from '@/lib/pixel';
+import { getAttribution, getOrCreateSessionId, isValidBrazilianPhone, leadCode, maskPhone, phoneDigits } from '@/lib/utils';
 
 type Step = 'intro' | 'nome' | 'whatsapp' | 'objetivos' | 'desafios' | 'investir' | 'final';
 
@@ -107,6 +107,10 @@ export default function Home() {
         lead_status: null as 'preparado' | 'nao_preparado' | null,
         last_step: STEP_LABEL[step],
         ...attributionRef.current,
+        // Fase 1: guarda fbp/fbc no lead. Sem eles, a venda marcada dias
+        // depois no dashboard não atribui ao clique do anúncio.
+        fbp: getCookie('_fbp'),
+        fbc: getCookie('_fbc'),
         ...overrides,
       };
       try {
@@ -131,7 +135,7 @@ export default function Home() {
   function goTo(next: Step) {
     setError('');
     setStep(next);
-    trackFormStep(STEP_LABEL[next]);
+    // FormStep vai só para o Supabase/dashboard (sendEvent), não para a Meta.
     void sendEvent('FormStep', STEP_LABEL[next]);
   }
 
@@ -159,7 +163,8 @@ export default function Home() {
     const qualifiedEventId = newEventId();
     const phone = whatsapp ? `+55 ${phoneDigits(whatsapp)}` : null;
     trackLead({ content_name: 'Formulario completo', lead_status: isSim ? 'preparado' : 'nao_preparado' }, leadEventId);
-    if (isSim) trackLeadQualificado({ lead_status: 'preparado' }, qualifiedEventId);
+    // LeadQualificado vai só para o Supabase/dashboard (sendEvent abaixo),
+    // não para a Meta: o Lead acima já leva lead_status=preparado no Sim.
     // Fire-and-forget de propósito: a tela final aparece na hora, sem
     // esperar o servidor falar com a Meta. O envio continua em segundo
     // plano (keepalive) e o evento do navegador já foi disparado acima.
@@ -281,13 +286,14 @@ export default function Home() {
                   // Ponto-chave do salvamento progressivo: a partir daqui
                   // o lead já existe no banco, mesmo que abandone depois.
                   await saveLead({ last_step: 'whatsapp', status: 'parcial' });
-                  // LeadParcial só uma vez por sessão: se o usuário voltar
-                  // e avançar de novo, não dispara outro evento no Meta.
+                  // LeadParcial vai só para o Supabase/dashboard (sendEvent
+                  // abaixo), não para a Meta — é diagnóstico de funil.
+                  // Só uma vez por sessão: se o usuário voltar e avançar
+                  // de novo, não dispara outro evento.
                   if (!parcialSentRef.current) {
                     parcialSentRef.current = true;
                     const parcialEventId = newEventId();
                     const phone = `+55 ${phoneDigits(whatsapp)}`;
-                    trackLeadParcial({ step: 'whatsapp' }, parcialEventId);
                     void sendEvent('LeadParcial', 'whatsapp', { eventId: parcialEventId, phone, nome });
                   }
                   goTo('objetivos');
@@ -414,7 +420,7 @@ export default function Home() {
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Fico muito feliz com a sua decisão de priorizar a sua saúde!</h2>
             <p className="mt-4 text-neutral-700">Estou pronta para te ajudar a conquistar seus objetivos. Clique abaixo e fale direto comigo pelo WhatsApp para darmos o primeiro passo:</p>
-            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={handleWhatsAppClick} className="mt-8 block w-full rounded-full bg-[#50BF41] py-4 text-center text-base font-bold uppercase text-white">
+            <a href={buildWhatsAppUrl(leadCode(sessionRef.current))} target="_blank" rel="noopener noreferrer" onClick={handleWhatsAppClick} className="mt-8 block w-full rounded-full bg-[#50BF41] py-4 text-center text-base font-bold uppercase text-white">
               Falar com a Nutri
             </a>
           </section>
