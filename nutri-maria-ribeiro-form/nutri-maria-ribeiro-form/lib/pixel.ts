@@ -43,6 +43,12 @@ function safeTrack(...args: unknown[]) {
   window.fbq(...args);
 }
 
+// eventId é o MESMO id enviado ao servidor para a Conversions API:
+// a Meta deduplica navegador + servidor por (event_name, event_id).
+function withEventId(eventId?: string) {
+  return eventId ? { eventID: eventId } : undefined;
+}
+
 export function trackViewContent() {
   safeTrack('track', 'ViewContent', { content_name: 'Formulario Nutri Maria Ribeiro' });
 }
@@ -51,19 +57,19 @@ export function trackFormStep(step: string) {
   safeTrack('trackCustom', 'FormStep', { step });
 }
 
-export function trackLeadParcial(params?: Record<string, unknown>) {
-  safeTrack('trackCustom', 'LeadParcial', params);
+export function trackLeadParcial(params?: Record<string, unknown>, eventId?: string) {
+  safeTrack('trackCustom', 'LeadParcial', params, withEventId(eventId));
 }
 
-export function trackLead(params?: Record<string, unknown>) {
-  safeTrack('track', 'Lead', params);
+export function trackLead(params?: Record<string, unknown>, eventId?: string) {
+  safeTrack('track', 'Lead', params, withEventId(eventId));
 }
 
-export function trackLeadQualificado(params?: Record<string, unknown>) {
-  safeTrack('trackCustom', 'LeadQualificado', params);
+export function trackLeadQualificado(params?: Record<string, unknown>, eventId?: string) {
+  safeTrack('trackCustom', 'LeadQualificado', params, withEventId(eventId));
 }
 
-export function trackWhatsAppClick(params?: Record<string, unknown>) {
-  safeTrack('track', 'Contact', { ...(params || {}), content_name: 'WhatsApp Sim' });
-  safeTrack('trackCustom', 'WhatsAppClick', params);
+export function trackWhatsAppClick(params?: Record<string, unknown>, eventId?: string) {
+  safeTrack('track', 'Contact', { ...(params || {}), content_name: 'WhatsApp Sim' }, withEventId(eventId));
+  safeTrack('trackCustom', 'WhatsAppClick', params, withEventId(eventId));
 }
