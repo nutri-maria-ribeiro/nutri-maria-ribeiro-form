@@ -31,8 +31,17 @@ export type LeadRow = {
   utm_content: string | null;
   utm_term: string | null;
   fbclid: string | null;
+  fbp: string | null;
+  fbc: string | null;
   referrer: string | null;
   whatsapp_clicked: boolean;
+  // Fase 1 — venda no WhatsApp: marcada manualmente no dashboard.
+  sale_status: 'vendido' | null;
+  sale_plan: 'trimestral' | 'semestral' | 'anual' | 'avulso' | null;
+  sale_value: number | null;
+  sold_at: string | null;
+  sale_event_id: string | null;
+  sale_capi_sent: boolean;
   created_at?: string;
   updated_at?: string;
 };
