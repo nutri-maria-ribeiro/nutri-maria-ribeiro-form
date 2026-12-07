@@ -26,15 +26,10 @@ export async function POST(req: NextRequest) {
   if (!body?.session_id) {
     return NextResponse.json({ ok: false, error: 'session_id obrigatório' }, { status: 400 });
   }
-
   const supabase = getSupabase();
   if (!supabase) {
-    // Sem Supabase configurado: o formulário continua funcionando e
-    // guarda o progresso em localStorage no navegador. Nada é perdido
-    // na tela; só não há salvamento no servidor/dashboard.
     return NextResponse.json({ ok: true, stored: 'local-only' });
   }
-
   const payload = {
     session_id: body.session_id,
     nome: body.nome ?? null,
@@ -54,7 +49,6 @@ export async function POST(req: NextRequest) {
     referrer: body.referrer ?? null,
     whatsapp_clicked: body.whatsapp_clicked ?? false,
   };
-
   const { error } = await supabase.from('leads').upsert(payload, { onConflict: 'session_id' });
   if (error) {
     return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
@@ -63,8 +57,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  // Dashboard: exige a senha. A senha vem no header x-dashboard-password
-  // ou na query ?password= — a página /dashboard envia via header.
   const expected = process.env.DASHBOARD_PASSWORD;
   if (!expected) {
     return NextResponse.json({ ok: false, error: 'DASHBOARD_PASSWORD não configurada na Vercel' }, { status: 500 });
@@ -73,18 +65,41 @@ export async function GET(req: NextRequest) {
   if (provided !== expected) {
     return NextResponse.json({ ok: false, error: 'Senha incorreta' }, { status: 401 });
   }
-
   const supabase = getSupabase();
   if (!supabase) {
     return NextResponse.json({ ok: false, error: 'Supabase não configurado' }, { status: 500 });
   }
-
   const [leadsRes, eventsRes] = await Promise.all([
     supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(2000),
     supabase.from('form_events').select('session_id,event_name,step,created_at').order('created_at', { ascending: false }).limit(5000),
   ]);
   if (leadsRes.error) return NextResponse.json({ ok: false, error: leadsRes.error.message }, { status: 500 });
   if (eventsRes.error) return NextResponse.json({ ok: false, error: eventsRes.error.message }, { status: 500 });
-
   return NextResponse.json({ ok: true, leads: leadsRes.data ?? [], events: eventsRes.data ?? [] });
+}
+
+export async function DELETE(req: NextRequest) {
+  const expected = process.env.DASHBOARD_PASSWORD;
+  if (!expected) {
+    return NextResponse.json({ ok: false, error: 'DASHBOARD_PASSWORD não configurada na Vercel' }, { status: 500 });
+  }
+  const provided = req.headers.get('x-dashboard-password');
+  if (provided !== expected) {
+    return NextResponse.json({ ok: false, error: 'Senha incorreta' }, { status: 401 });
+  }
+  const body = (await req.json().catch(() => null)) as { session_id?: string } | null;
+  if (!body?.session_id) {
+    return NextResponse.json({ ok: false, error: 'session_id obrigatório' }, { status: 400 });
+  }
+  const supabase = getSupabase();
+  if (!supabase) {
+    return NextResponse.json({ ok: false, error: 'Supabase não configurado' }, { status: 500 });
+  }
+  const [eventsRes, leadsRes] = await Promise.all([
+    supabase.from('form_events').delete().eq('session_id', body.session_id),
+    supabase.from('leads').delete().eq('session_id', body.session_id),
+  ]);
+  if (eventsRes.error) return NextResponse.json({ ok: false, error: eventsRes.error.message }, { status: 500 });
+  if (leadsRes.error) return NextResponse.json({ ok: false, error: leadsRes.error.message }, { status: 500 });
+  return NextResponse.json({ ok: true });
 }
