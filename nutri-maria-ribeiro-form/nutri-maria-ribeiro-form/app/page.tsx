@@ -44,12 +44,41 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function sendEvent(eventName: string, stepName: string) {
+  // Mesmo event_id no Pixel (navegador) e na CAPI (servidor): a Meta
+  // deduplica os dois envios por (event_name, event_id).
+  function newEventId() {
+    return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `evt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function getCookie(name: string): string | null {
+    if (typeof document === 'undefined') return null;
+    const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  async function sendEvent(
+    eventName: string,
+    stepName: string,
+    extra?: { eventId?: string; phone?: string | null; nome?: string | null; lead_status?: string | null },
+  ) {
     try {
       await fetch('/api/events', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session_id: sessionRef.current, event_name: eventName, step: stepName }),
+        body: JSON.stringify({
+          session_id: sessionRef.current,
+          event_name: eventName,
+          step: stepName,
+          event_id: extra?.eventId ?? null,
+          phone: extra?.phone ?? null,
+          nome: extra?.nome ?? null,
+          lead_status: extra?.lead_status ?? null,
+          fbclid: attributionRef.current.fbclid ?? null,
+          fbp: getCookie('_fbp'),
+          fbc: getCookie('_fbc'),
+        }),
       });
     } catch {
       // Evento de funil é secundário: nunca pode quebrar o formulário.
@@ -115,17 +144,22 @@ export default function Home() {
       last_step: 'investir',
       disposta_investir: investir,
     });
-    trackLead({ content_name: 'Formulario completo', lead_status: isSim ? 'preparado' : 'nao_preparado' });
-    if (isSim) trackLeadQualificado({ lead_status: 'preparado' });
-    await sendEvent('Lead', 'investir');
-    if (isSim) await sendEvent('LeadQualificado', 'investir');
+    const leadEventId = newEventId();
+    const qualifiedEventId = newEventId();
+    const phone = whatsapp ? `+55 ${phoneDigits(whatsapp)}` : null;
+    trackLead({ content_name: 'Formulario completo', lead_status: isSim ? 'preparado' : 'nao_preparado' }, leadEventId);
+    if (isSim) trackLeadQualificado({ lead_status: 'preparado' }, qualifiedEventId);
+    await sendEvent('Lead', 'investir', { eventId: leadEventId, phone, nome, lead_status: isSim ? 'preparado' : 'nao_preparado' });
+    if (isSim) await sendEvent('LeadQualificado', 'investir', { eventId: qualifiedEventId, phone, nome, lead_status: 'preparado' });
     setSubmitting(false);
     setStep('final');
   }
 
   async function handleWhatsAppClick() {
-    trackWhatsAppClick();
-    await sendEvent('WhatsAppClick', 'final');
+    const waEventId = newEventId();
+    const phone = whatsapp ? `+55 ${phoneDigits(whatsapp)}` : null;
+    trackWhatsAppClick(undefined, waEventId);
+    await sendEvent('WhatsAppClick', 'final', { eventId: waEventId, phone, nome });
     await saveLead({ whatsapp_clicked: true, status: 'completo', lead_status: 'preparado', last_step: 'investir' });
     // A navegação é feita pelo próprio link <a>, não por window.open,
     // para não ser bloqueada como pop-up.
@@ -229,8 +263,10 @@ export default function Home() {
                   // Ponto-chave do salvamento progressivo: a partir daqui
                   // o lead já existe no banco, mesmo que abandone depois.
                   await saveLead({ last_step: 'whatsapp', status: 'parcial' });
-                  trackLeadParcial({ step: 'whatsapp' });
-                  await sendEvent('LeadParcial', 'whatsapp');
+                  const parcialEventId = newEventId();
+                  const phone = `+55 ${phoneDigits(whatsapp)}`;
+                  trackLeadParcial({ step: 'whatsapp' }, parcialEventId);
+                  await sendEvent('LeadParcial', 'whatsapp', { eventId: parcialEventId, phone, nome });
                   goTo('objetivos');
                 }}
                 className="flex-1 rounded-full bg-[#50BF41] py-3.5 font-bold uppercase text-white"
