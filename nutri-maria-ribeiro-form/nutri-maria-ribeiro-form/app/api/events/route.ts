@@ -19,10 +19,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'session_id e event_name obrigatórios' }, { status: 400 });
   }
 
-  // Conversions API (server-side): só para eventos com telefone conhecido
-  // (LeadParcial, Lead, LeadQualificado, WhatsAppClick). Sem token, é no-op.
-  // O event_id é o mesmo do Pixel no navegador, para a Meta deduplicar.
-  // A CAPI nunca bloqueia o formulário: falha aqui não retorna erro.
+  // Conversions API (server-side): só Lead e WhatsAppClick->Contact.
+  // FormStep, LeadParcial e LeadQualificado ficam só no Supabase
+  // (enxugamento 07/12/2026) — a CAPI nunca bloqueia o formulário:
+  // falha aqui não retorna erro.
   // Dispara a CAPI EM PARALELO com o Supabase (não em sequência), para
   // não somar os dois tempos de espera — e uma falha no Supabase não
   // impede o envio para a Meta.
