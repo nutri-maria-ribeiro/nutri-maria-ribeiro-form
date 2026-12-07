@@ -114,7 +114,10 @@ export async function sendCapiEvents(
   if (TEST_EVENT_CODE) body.test_event_code = TEST_EVENT_CODE;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  // Timeout curto de propósito: a CAPI nunca pode travar o formulário.
+  // Se a Meta demorar, o evento do navegador já foi enviado e a
+  // deduplicação não depende deste envio chegar.
+  const timeout = setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch(`https://graph.facebook.com/v21.0/${PIXEL_ID}/events?access_token=${encodeURIComponent(ACCESS_TOKEN)}`, {
       method: 'POST',
