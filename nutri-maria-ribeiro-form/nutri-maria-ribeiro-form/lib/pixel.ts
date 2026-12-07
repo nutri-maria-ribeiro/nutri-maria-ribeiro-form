@@ -53,25 +53,17 @@ export function trackViewContent() {
   safeTrack('track', 'ViewContent', { content_name: 'Formulario Nutri Maria Ribeiro' });
 }
 
-export function trackFormStep(step: string) {
-  safeTrack('trackCustom', 'FormStep', { step });
-}
-
-export function trackLeadParcial(params?: Record<string, unknown>, eventId?: string) {
-  safeTrack('trackCustom', 'LeadParcial', params, withEventId(eventId));
-}
-
 export function trackLead(params?: Record<string, unknown>, eventId?: string) {
   safeTrack('track', 'Lead', params, withEventId(eventId));
 }
 
-export function trackLeadQualificado(params?: Record<string, unknown>, eventId?: string) {
-  safeTrack('trackCustom', 'LeadQualificado', params, withEventId(eventId));
-}
-
+// Enxugamento 07/12/2026: FormStep, LeadParcial e LeadQualificado NÃO vão
+// mais para a Meta — só para o Supabase/dashboard (via /api/events), onde
+// o funil continua lendo cada etapa. Para a Meta ficam só PageView,
+// ViewContent, Lead, Contact e Purchase (Fase 1). O Lead já carrega
+// lead_status=preparado quando é Sim, então LeadQualificado era duplicata.
 export function trackWhatsAppClick(params?: Record<string, unknown>, eventId?: string) {
+  // Só o Contact (padrão). O WhatsAppClick personalizado era cópia 1:1
+  // do Contact, no mesmo clique e com o mesmo event_id — removido.
   safeTrack('track', 'Contact', { ...(params || {}), content_name: 'WhatsApp Sim' }, withEventId(eventId));
-  // content_name também no WhatsAppClick, igual ao servidor (antes o
-  // evento do navegador chegava sem parâmetro no Testar Eventos).
-  safeTrack('trackCustom', 'WhatsAppClick', { ...(params || {}), content_name: 'WhatsApp Sim' }, withEventId(eventId));
 }
