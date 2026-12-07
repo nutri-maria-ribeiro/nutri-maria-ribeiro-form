@@ -1,9 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DESAFIOS, LOGO_URL, OBJETIVOS, VIP_GROUP_URL, buildWhatsAppUrl } from '@/lib/config';
+import { DESAFIOS, LOGO_URL, OBJETIVOS, VIP_GROUP_URL, WHATSAPP_URL } from '@/lib/config';
 import { loadPixel, trackLead, trackViewContent, trackWhatsAppClick } from '@/lib/pixel';
-import { getAttribution, getOrCreateSessionId, isValidBrazilianPhone, leadCode, maskPhone, phoneDigits } from '@/lib/utils';
+import { getAttribution, getOrCreateSessionId, isValidBrazilianPhone, maskPhone, phoneDigits } from '@/lib/utils';
 
 type Step = 'intro' | 'nome' | 'whatsapp' | 'objetivos' | 'desafios' | 'investir' | 'final';
 
@@ -420,7 +420,7 @@ export default function Home() {
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Fico muito feliz com a sua decisão de priorizar a sua saúde!</h2>
             <p className="mt-4 text-neutral-700">Estou pronta para te ajudar a conquistar seus objetivos. Clique abaixo e fale direto comigo pelo WhatsApp para darmos o primeiro passo:</p>
-            <a href={buildWhatsAppUrl(leadCode(sessionRef.current))} target="_blank" rel="noopener noreferrer" onClick={handleWhatsAppClick} className="mt-8 block w-full rounded-full bg-[#50BF41] py-4 text-center text-base font-bold uppercase text-white">
+            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer" onClick={handleWhatsAppClick} className="mt-8 block w-full rounded-full bg-[#50BF41] py-4 text-center text-base font-bold uppercase text-white">
               Falar com a Nutri
             </a>
           </section>
