@@ -134,11 +134,11 @@ export default function Home() {
   const progress = step === 'intro' ? 0 : step === 'final' ? 100 : ((STEP_ORDER.indexOf(step) + 1) / STEP_ORDER.length) * 100;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-start px-5 py-8">
-      <img src={logoSrc} onError={() => setLogoSrc(LOGO_URL)} alt="Maria Ribeiro Nutricionista" className="h-80 w-auto object-contain" />
+    <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center px-5 py-4">
+      <img src={logoSrc} onError={() => setLogoSrc(LOGO_URL)} alt="Maria Ribeiro Nutricionista" className="h-80 w-auto max-w-full object-contain" />
 
       {/* Barra de progresso */}
-      <div className="mt-6 h-2 w-full overflow-hidden rounded-full bg-neutral-200" aria-label="Progresso do formulário">
+      <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-neutral-200" aria-label="Progresso do formulário">
         <div className="h-full rounded-full bg-[#57A4A0] transition-all duration-300" style={{ width: `${progress}%` }} />
       </div>
 
@@ -148,7 +148,7 @@ export default function Home() {
         </button>
       )}
 
-      <div className="mt-8 w-full">
+      <div className="mt-6 w-full">
         {step === 'intro' && (
           <section className="text-left">
             <h1 className="text-2xl font-bold leading-snug text-neutral-900 sm:text-3xl">
@@ -351,7 +351,7 @@ export default function Home() {
 
         {step === 'final' && investir === 'Sim' && (
           <section className="text-left">
-            <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="mx-auto w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Fico muito feliz com a sua decisão de priorizar a sua saúde!</h2>
             <p className="mt-4 text-neutral-700">Estou pronta para te ajudar a conquistar seus objetivos. Clique abaixo e fale direto comigo pelo WhatsApp para darmos o primeiro passo:</p>
@@ -363,7 +363,7 @@ export default function Home() {
 
         {step === 'final' && investir === 'Não' && (
           <section className="text-left">
-            <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            <img src="/nutri-final.gif" alt="Maria Ribeiro fazendo coração e jóia" className="mx-auto w-full max-w-sm rounded-2xl object-cover ring-4 ring-[#57A4A0]/30" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
             <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-[#57A4A0]">Formulário enviado</p>
             <h2 className="mt-3 text-2xl font-bold text-neutral-900">Entendo perfeitamente! Fico muito grata por compartilhar seus desafios comigo.</h2>
             <p className="mt-4 text-neutral-700">
