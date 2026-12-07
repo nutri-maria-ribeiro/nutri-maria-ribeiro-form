@@ -7,6 +7,8 @@ type EventRow = { session_id: string; event_name: string; step: string | null; c
 
 type Filter = 'todos' | 'parciais' | 'sim' | 'nao';
 
+type StageFilter = 'todas' | 'intro' | 'nome' | 'whatsapp' | 'objetivos' | 'desafios' | 'investir' | 'completo' | 'whatsapp_click';
+
 const STEP_LABELS: Record<string, string> = {
   intro: 'Introdução',
   nome: 'Nome',
@@ -41,6 +43,11 @@ export default function Dashboard() {
   const [events, setEvents] = useState<EventRow[]>([]);
   const [filter, setFilter] = useState<Filter>('todos');
   const [search, setSearch] = useState('');
+  const [stageFilter, setStageFilter] = useState<StageFilter>('todas');
+  const [deleteTarget, setDeleteTarget] = useState<LeadRow | null>(null);
+  const [deleteText, setDeleteText] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   async function login(e?: React.FormEvent) {
     e?.preventDefault();
@@ -60,19 +67,62 @@ export default function Dashboard() {
     }
   }
 
+  const stageCounts = useMemo(() => {
+    const byLastStep = (step: string) => leads.filter((l) => l.last_step === step).length;
+    return {
+      todas: leads.length,
+      intro: byLastStep('intro'),
+      nome: byLastStep('nome'),
+      whatsapp: byLastStep('whatsapp'),
+      objetivos: byLastStep('objetivos'),
+      desafios: byLastStep('desafios'),
+      investir: byLastStep('investir'),
+      completo: leads.filter((l) => l.status === 'completo').length,
+      whatsapp_click: leads.filter((l) => l.whatsapp_clicked).length,
+    } as Record<StageFilter, number>;
+  }, [leads]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return leads.filter((l) => {
       if (filter === 'parciais' && l.status !== 'parcial') return false;
       if (filter === 'sim' && l.lead_status !== 'preparado') return false;
       if (filter === 'nao' && l.lead_status !== 'nao_preparado') return false;
+      if (stageFilter === 'completo' && l.status !== 'completo') return false;
+      if (stageFilter === 'whatsapp_click' && !l.whatsapp_clicked) return false;
+      if (['intro', 'nome', 'whatsapp', 'objetivos', 'desafios', 'investir'].includes(stageFilter) && l.last_step !== stageFilter) return false;
       if (q && !(l.nome || '').toLowerCase().includes(q) && !(l.whatsapp || '').includes(q)) return false;
       return true;
     });
-  }, [leads, filter, search]);
+  }, [leads, filter, search, stageFilter]);
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    if (deleteText.trim().toUpperCase() !== 'EXCLUIR') return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const res = await fetch('/api/leads', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({ session_id: deleteTarget.session_id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível excluir o lead.');
+      setLeads((prev) => prev.filter((l) => l.session_id !== deleteTarget.session_id));
+      setEvents((prev) => prev.filter((e) => e.session_id !== deleteTarget.session_id));
+      setDeleteTarget(null);
+      setDeleteText('');
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Erro ao excluir.');
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const kpis = useMemo(() => {
     const completos = leads.filter((l) => l.status === 'completo');
+    const whatsappClickSessions = new Set(events.filter((e) => e.event_name === 'WhatsAppClick').map((e) => e.session_id)).size;
     return {
       visitas: new Set(events.filter((e) => e.event_name === 'ViewContent').map((e) => e.session_id)).size || leads.length,
       iniciados: leads.length,
@@ -80,6 +130,7 @@ export default function Dashboard() {
       sim: leads.filter((l) => l.lead_status === 'preparado').length,
       nao: leads.filter((l) => l.lead_status === 'nao_preparado').length,
       parciais: leads.filter((l) => l.status === 'parcial').length,
+      whatsappClicks: whatsappClickSessions || leads.filter((l) => l.whatsapp_clicked).length,
     };
   }, [leads, events]);
 
@@ -94,6 +145,7 @@ export default function Dashboard() {
       { label: 'Respondeu objetivos', value: distinct('FormStep', 'objetivos') || 0 },
       { label: 'Respondeu desafios', value: distinct('FormStep', 'desafios') || 0 },
       { label: 'Completou (Sim/Não)', value: leads.filter((l) => l.status === 'completo').length },
+      { label: 'Clicou em Falar com a Nutri (WhatsApp)', value: distinct('WhatsAppClick') || leads.filter((l) => l.whatsapp_clicked).length },
     ];
     return steps.map((s, i) => ({ ...s, pct: view ? Math.round((s.value / view) * 100) : 0, drop: i === 0 ? 0 : steps[i - 1].value - s.value }));
   }, [events, leads]);
@@ -136,7 +188,7 @@ export default function Dashboard() {
         </button>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
         {[
           ['Visitas', kpis.visitas],
           ['Iniciados', kpis.iniciados],
@@ -144,6 +196,7 @@ export default function Dashboard() {
           ['Sim (prontos)', kpis.sim],
           ['Não', kpis.nao],
           ['Parciais p/ recuperar', kpis.parciais],
+          ['Clicou no WhatsApp', kpis.whatsappClicks],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</p>
@@ -181,6 +234,32 @@ export default function Dashboard() {
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome ou telefone…" className="ml-auto min-w-56 flex-1 rounded-full border border-neutral-300 px-4 py-2 text-sm outline-none focus:border-[#57A4A0] sm:flex-none" />
         </div>
 
+        <div className="mt-5 border-t border-neutral-100 pt-4">
+          <h3 className="text-sm font-bold text-neutral-900">Ver por etapa</h3>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+            As etapas antes do WhatsApp ainda não geram um lead com nome e telefone, porque o lead só é salvo a partir do WhatsApp. Por isso a lista pode estar vazia em Introdução e Nome, mas o funil acima mostra quantas sessões pararam em cada etapa.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(
+              [
+                ['todas', 'Todas'],
+                ['intro', 'Parou na Introdução'],
+                ['nome', 'Parou no Nome'],
+                ['whatsapp', 'Parou no WhatsApp'],
+                ['objetivos', 'Parou em Objetivos'],
+                ['desafios', 'Parou em Desafios'],
+                ['investir', 'Parou em Investir'],
+                ['completo', 'Completou'],
+                ['whatsapp_click', 'Clicou no WhatsApp'],
+              ] as [StageFilter, string][]
+            ).map(([id, label]) => (
+              <button key={id} onClick={() => setStageFilter(id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${stageFilter === id ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
+                {label} ({stageCounts[id]})
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead>
@@ -215,13 +294,34 @@ export default function Dashboard() {
                   </td>
                   <td className="py-3 pr-3 whitespace-nowrap text-neutral-600">{l.created_at ? new Date(l.created_at).toLocaleString('pt-BR') : '—'}</td>
                   <td className="py-3">
-                    {l.whatsapp ? (
-                      <a href={waLink(l.whatsapp)} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-full bg-[#50BF41] px-3 py-1.5 text-xs font-bold text-white">
-                        Chamar no WhatsApp
-                      </a>
-                    ) : (
-                      '—'
-                    )}
+                    <div className="flex items-center gap-2">
+                      {l.whatsapp ? (
+                        <a href={waLink(l.whatsapp)} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-full bg-[#50BF41] px-3 py-1.5 text-xs font-bold text-white">
+                          Chamar no WhatsApp
+                        </a>
+                      ) : (
+                        '—'
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteTarget(l);
+                          setDeleteText('');
+                          setDeleteError('');
+                        }}
+                        title="Excluir lead"
+                        aria-label={`Excluir lead ${l.nome || l.whatsapp || ''}`}
+                        className="rounded-full border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                          <path d="M3 6h18" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                        </svg>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -236,6 +336,48 @@ export default function Dashboard() {
           </table>
         </div>
       </section>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => { setDeleteTarget(null); setDeleteText(''); }}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Excluir lead">
+            <h3 className="text-lg font-bold text-neutral-900">Excluir lead?</h3>
+            <p className="mt-2 text-sm text-neutral-700">Deseja realmente excluir esse lead?</p>
+            <p className="mt-2 rounded-xl bg-neutral-100 px-3 py-2 text-sm font-semibold text-neutral-900">
+              {deleteTarget.nome || '—'} · {deleteTarget.whatsapp || '—'}
+            </p>
+            <p className="mt-2 text-xs text-neutral-500">Essa ação apaga o lead e os eventos dele, e não pode ser desfeita.</p>
+            <label htmlFor="delete-confirm" className="mt-4 block text-sm font-semibold text-neutral-900">
+              Digite EXCLUIR para confirmar
+            </label>
+            <input
+              id="delete-confirm"
+              value={deleteText}
+              onChange={(e) => setDeleteText(e.target.value)}
+              placeholder="EXCLUIR"
+              autoFocus
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm uppercase outline-none focus:border-red-400"
+            />
+            {deleteError && <p className="mt-2 text-sm text-red-600">{deleteError}</p>}
+            <div className="mt-5 flex gap-3">
+              <button
+                type="button"
+                onClick={() => { setDeleteTarget(null); setDeleteText(''); }}
+                className="flex-1 rounded-full border border-neutral-300 py-2.5 font-semibold text-neutral-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={deleteText.trim().toUpperCase() !== 'EXCLUIR' || deleting}
+                className="flex-1 rounded-full bg-red-600 py-2.5 font-bold text-white disabled:opacity-40"
+              >
+                {deleting ? 'Excluindo…' : 'Excluir lead'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
