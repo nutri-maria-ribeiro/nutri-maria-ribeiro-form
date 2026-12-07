@@ -135,9 +135,11 @@ export async function sendCapiEvents(
       body: JSON.stringify(body),
       signal: controller.signal,
     });
-    const data = (await res.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string; code?: number } };
+    const data = (await res.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string; code?: number; error_subcode?: number; error_user_title?: string; error_user_msg?: string; fbtrace_id?: string } };
     if (!res.ok || data.error) {
-      console.error('[CAPI] Meta rejeitou eventos:', data.error?.message || `HTTP ${res.status}`);
+            // Loga o erro COMPLETO (código, subcódigo, título e fbtrace_id):
+      // só a mensagem ("Invalid parameter") não diz qual parâmetro falhou.
+      console.error('[CAPI] Meta rejeitou eventos:', JSON.stringify(data.error) || `HTTP ${res.status}`);
       return { ok: false, configured: true, error: data.error?.message || `HTTP ${res.status}` };
     }
     return { ok: true, configured: true, eventsReceived: data.events_received ?? inputs.length };
@@ -187,7 +189,12 @@ export function saleCapiInput(args: {
       value: args.value,
       currency: 'BRL',
       content_name: 'Venda pacote Nutri Maria Ribeiro',
+            // content_type 'product' EXIGE contents + content_ids: a Meta
+      // rejeita o evento com "Invalid parameter" se ele vier sozinho
+      // (foi o que quebrou o primeiro teste de venda, 07/12/2026).
       content_type: 'product',
+      content_ids: [`plano-${args.salePlan}`],
+      contents: [{ id: `plano-${args.salePlan}`, quantity: 1, item_price: args.value }],
       sale_plan: args.salePlan,
       lead_status: args.leadStatus ?? undefined,
     },
