@@ -44,3 +44,16 @@ export function isValidBrazilianPhone(masked: string): boolean {
 export function phoneDigits(masked: string): string {
   return masked.replace(/\D/g, '');
 }
+
+/**
+ * Código curto e estável do lead, derivado do session_id.
+ * Ex.: session "8f3k2a..." -> "NR-8F3K2A". Vai no texto pré-preenchido
+ * do link do WhatsApp, para identificar a conversa com o lead do
+ * dashboard (e o anúncio que o trouxe) sem ler o WhatsApp.
+ * 6 caracteres hex = ~16M combinações; junto com o telefone, identifica
+ * o lead sem ambiguidade.
+ */
+export function leadCode(sessionId: string): string {
+  const hex = (sessionId || '').replace(/[^a-fA-F0-9]/g, '').slice(0, 6).toUpperCase();
+  return hex ? `NR-${hex}` : '';
+}
