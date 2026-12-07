@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { LeadRow } from '@/lib/supabase';
+import { leadCode } from '@/lib/utils';
 
 type EventRow = { session_id: string; event_name: string; step: string | null; created_at: string };
 
@@ -38,12 +39,25 @@ function firstName(nome: string | null): string {
 }
 
 function toCsv(leads: LeadRow[]): string {
-  const header = ['nome', 'whatsapp', 'status', 'lead_status', 'ultima_etapa', 'objetivos', 'desafios', 'disposta_investir', 'utm_source', 'utm_medium', 'utm_campaign', 'created_at'];
+  const header = ['nome', 'whatsapp', 'status', 'lead_status', 'ultima_etapa', 'objetivos', 'desafios', 'disposta_investir', 'utm_source', 'utm_medium', 'utm_campaign', 'created_at', 'venda_status', 'venda_plano', 'venda_valor', 'venda_data', 'venda_meta_enviada'];
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = leads.map((l) =>
-    [l.nome, l.whatsapp, l.status, l.lead_status, l.last_step, (l.objetivos || []).join('; '), (l.desafios || []).join('; '), l.disposta_investir, l.utm_source, l.utm_medium, l.utm_campaign, l.created_at].map(esc).join(',')
+    [l.nome, l.whatsapp, l.status, l.lead_status, l.last_step, (l.objetivos || []).join('; '), (l.desafios || []).join('; '), l.disposta_investir, l.utm_source, l.utm_medium, l.utm_campaign, l.created_at, l.sale_status, l.sale_plan, l.sale_value, l.sold_at, l.sale_capi_sent].map(esc).join(',')
   );
   return [header.join(','), ...rows].join('\n');
+}
+
+// Fase 1 — planos da Nutri (valores que a Maria já passou).
+const SALE_PLANS = [
+  { id: 'trimestral', label: 'Trimestral', value: 960 },
+  { id: 'semestral', label: 'Semestral', value: 1800 },
+  { id: 'anual', label: 'Anual', value: 2160 },
+  { id: 'avulso', label: 'Avulso', value: null },
+] as const;
+
+function brl(value: number | null | undefined): string {
+  if (value == null) return '—';
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 function defaultMessage(l: LeadRow): string {
@@ -142,6 +156,15 @@ export default function Dashboard() {
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
 
+  // Fase 1 — marcar venda fechada (e devolver o Purchase para o Meta).
+  const [saleTarget, setSaleTarget] = useState<LeadRow | null>(null);
+  const [salePlan, setSalePlan] = useState<string>('trimestral');
+  const [saleValue, setSaleValue] = useState('960');
+  const [saleSaving, setSaleSaving] = useState(false);
+  const [saleError, setSaleError] = useState('');
+  const [saleNotice, setSaleNotice] = useState('');
+  const [resendingId, setResendingId] = useState<string | null>(null);
+
   const [panelSearch, setPanelSearch] = useState('');
   const [panelSort, setPanelSort] = useState<'recentes' | 'antigos' | 'nome'>('recentes');
   const [panelPage, setPanelPage] = useState(1);
@@ -226,6 +249,83 @@ export default function Dashboard() {
     }
   }
 
+  function openSale(l: LeadRow) {
+    setSaleTarget(l);
+    setSalePlan('trimestral');
+    setSaleValue('960');
+    setSaleError('');
+    setSaleNotice('');
+  }
+
+  function pickSalePlan(planId: string) {
+    setSalePlan(planId);
+    const plan = SALE_PLANS.find((p) => p.id === planId);
+    if (plan?.value != null) setSaleValue(String(plan.value));
+  }
+
+  async function confirmSale() {
+    if (!saleTarget) return;
+    const value = Number(String(saleValue).replace(',', '.'));
+    if (!Number.isFinite(value) || value <= 0) {
+      setSaleError('Informe um valor válido em reais.');
+      return;
+    }
+    setSaleSaving(true);
+    setSaleError('');
+    setSaleNotice('');
+    try {
+      const res = await fetch('/api/leads/sale', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({ session_id: saleTarget.session_id, plan: salePlan, value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível marcar a venda.');
+      const soldAt = data.sale?.sold_at || new Date().toISOString();
+      setLeads((prev) =>
+        prev.map((l) =>
+          l.session_id === saleTarget.session_id
+            ? { ...l, sale_status: 'vendido', sale_plan: salePlan as LeadRow['sale_plan'], sale_value: value, sold_at: soldAt, sale_capi_sent: Boolean(data.capi?.sent) }
+            : l
+        )
+      );
+      setSaleNotice(
+        data.capi?.sent
+          ? `Venda marcada e enviada para o Meta (${brl(value)}).`
+          : 'Venda marcada no dashboard, mas o envio para o Meta falhou — use “Reenviar p/ Meta” na linha do lead.'
+      );
+      setSaleTarget(null);
+    } catch (err) {
+      setSaleError(err instanceof Error ? err.message : 'Erro ao marcar a venda.');
+    } finally {
+      setSaleSaving(false);
+    }
+  }
+
+  async function resendSale(l: LeadRow) {
+    setResendingId(l.session_id);
+    setSaleNotice('');
+    try {
+      const res = await fetch('/api/leads/sale', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({ session_id: l.session_id, resend: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível reenviar.');
+      if (data.capi?.sent) {
+        setLeads((prev) => prev.map((x) => (x.session_id === l.session_id ? { ...x, sale_capi_sent: true } : x)));
+        setSaleNotice(`Purchase reenviado para o Meta (${brl(l.sale_value)}).`);
+      } else {
+        throw new Error(data.capi?.error || 'A Meta não recebeu o evento.');
+      }
+    } catch (err) {
+      setSaleNotice(err instanceof Error ? `Reenvio falhou: ${err.message}` : 'Reenvio falhou.');
+    } finally {
+      setResendingId(null);
+    }
+  }
+
   const kpis = useMemo(() => {
     const completos = leads.filter((l) => l.status === 'completo');
     const whatsappClickSessions = new Set(events.filter((e) => e.event_name === 'WhatsAppClick').map((e) => e.session_id)).size;
@@ -237,6 +337,8 @@ export default function Dashboard() {
       nao: leads.filter((l) => l.lead_status === 'nao_preparado').length,
       parciais: leads.filter((l) => l.status === 'parcial').length,
       whatsappClicks: whatsappClickSessions || leads.filter((l) => l.whatsapp_clicked).length,
+      vendas: leads.filter((l) => l.sale_status === 'vendido').length,
+      faturamento: leads.filter((l) => l.sale_status === 'vendido').reduce((sum, l) => sum + (Number(l.sale_value) || 0), 0),
     };
   }, [leads, events]);
 
@@ -333,7 +435,11 @@ export default function Dashboard() {
         </button>
       </div>
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
+      {saleNotice && (
+        <p className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 ring-1 ring-green-200">{saleNotice}</p>
+      )}
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
         {[
           ['Visitas', kpis.visitas],
           ['Iniciados', kpis.iniciados],
@@ -342,6 +448,8 @@ export default function Dashboard() {
           ['Não', kpis.nao],
           ['Parciais p/ recuperar', kpis.parciais],
           ['Clicou no WhatsApp', kpis.whatsappClicks],
+          ['Vendas fechadas', kpis.vendas],
+          ['Faturamento', brl(kpis.faturamento)],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</p>
@@ -518,6 +626,40 @@ export default function Dashboard() {
                             </p>
                           )}
                         </div>
+                        <p className="mt-2 text-xs text-neutral-500">
+                          Código no WhatsApp: <span className="font-bold text-neutral-800">{leadCode(l.session_id) || '—'}</span> — é o código que aparece na mensagem que a lead manda ao clicar em “Falar com a Nutri”.
+                        </p>
+                        <div className="mt-3 rounded-xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200">
+                          {l.sale_status === 'vendido' ? (
+                            <div>
+                              <p className="text-sm font-bold text-green-800">
+                                Venda fechada: {brl(l.sale_value)} · {l.sale_plan === 'trimestral' ? 'Trimestral' : l.sale_plan === 'semestral' ? 'Semestral' : l.sale_plan === 'anual' ? 'Anual' : 'Avulso'}
+                                {l.sold_at ? ` · ${new Date(l.sold_at).toLocaleDateString('pt-BR')}` : ''}
+                              </p>
+                              <p className="mt-1 text-xs text-neutral-600">
+                                {l.sale_capi_sent ? 'Purchase enviado para o Meta.' : 'Venda marcada, mas a Meta ainda não recebeu — reenvie abaixo.'}
+                              </p>
+                              {!l.sale_capi_sent && (
+                                <button
+                                  type="button"
+                                  onClick={() => resendSale(l)}
+                                  disabled={resendingId === l.session_id}
+                                  className="mt-2 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 disabled:opacity-50"
+                                >
+                                  {resendingId === l.session_id ? 'Reenviando…' : 'Reenviar p/ Meta'}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openSale(l)}
+                              className="rounded-full bg-[#B4155A] px-4 py-2 text-sm font-bold text-white"
+                            >
+                              Venda fechada
+                            </button>
+                          )}
+                        </div>
                         <h4 className="mt-4 text-sm font-bold text-neutral-900">Mensagem pronta de abordagem</h4>
                         <p className="mt-1 text-xs text-neutral-500">Edite como quiser. O texto vai sem nenhum emoji, para chegar certinho no WhatsApp.</p>
                         <textarea
@@ -646,6 +788,7 @@ export default function Dashboard() {
                 <th className="py-2 pr-3">Última etapa</th>
                 <th className="py-2 pr-3">Status</th>
                 <th className="py-2 pr-3">Sim/Não</th>
+                <th className="py-2 pr-3">Venda</th>
                 <th className="py-2 pr-3">Origem</th>
                 <th className="py-2 pr-3">Respostas</th>
                 <th className="py-2 pr-3">Data</th>
@@ -662,6 +805,18 @@ export default function Dashboard() {
                     <span className={`rounded-full px-2 py-1 text-xs font-bold ${l.status === 'completo' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.status === 'completo' ? 'Completo' : 'Parcial'}</span>
                   </td>
                   <td className="py-3 pr-3">{l.lead_status === 'preparado' ? 'Sim' : l.lead_status === 'nao_preparado' ? 'Não' : '—'}</td>
+                  <td className="py-3 pr-3">
+                    {l.sale_status === 'vendido' ? (
+                      <span className="whitespace-nowrap rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800">
+                        {brl(l.sale_value)}
+                        {!l.sale_capi_sent ? ' · Meta pendente' : ''}
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => openSale(l)} className="whitespace-nowrap rounded-full border border-[#B4155A]/40 px-3 py-1.5 text-xs font-bold text-[#B4155A] hover:bg-[#B4155A]/10">
+                        Venda fechada
+                      </button>
+                    )}
+                  </td>
                   <td className="py-3 pr-3 text-neutral-600">{[l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') || '—'}</td>
                   <td className="py-3 pr-3 text-xs text-neutral-600">
                     {(l.objetivos || []).length ? `Obj: ${(l.objetivos || []).join('; ')}` : ''}
@@ -704,7 +859,7 @@ export default function Dashboard() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-6 text-center text-neutral-500">
+                  <td colSpan={10} className="py-6 text-center text-neutral-500">
                     Nenhum lead neste filtro ainda. Os parciais aparecem aqui assim que a pessoa informar nome + WhatsApp.
                   </td>
                 </tr>
@@ -750,6 +905,54 @@ export default function Dashboard() {
                 className="flex-1 rounded-full bg-red-600 py-2.5 font-bold text-white disabled:opacity-40"
               >
                 {deleting ? 'Excluindo…' : 'Excluir lead'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {saleTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => { setSaleTarget(null); setSaleError(''); }}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Marcar venda fechada">
+            <h3 className="text-lg font-bold text-neutral-900">Venda fechada?</h3>
+            <p className="mt-2 text-sm text-neutral-700">
+              {saleTarget.nome || '—'} · {saleTarget.whatsapp || '—'}
+            </p>
+            <p className="mt-2 text-xs text-neutral-500">
+              Ao confirmar, a venda fica gravada no dashboard e um evento Purchase com o valor vai para o Meta, atribuído ao anúncio que trouxe esse lead. O evento principal da campanha continua sendo o Lead.
+            </p>
+            <p className="mt-4 text-sm font-semibold text-neutral-900">Plano fechado</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {SALE_PLANS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => pickSalePlan(p.id)}
+                  aria-pressed={salePlan === p.id}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-sm font-bold transition ${salePlan === p.id ? 'border-[#B4155A] bg-[#B4155A]/10 text-[#B4155A]' : 'border-neutral-300 bg-white text-neutral-700 hover:border-[#B4155A]'}`}
+                >
+                  {p.label}
+                  <span className="block text-xs font-semibold text-neutral-500">{p.value != null ? brl(p.value) : 'Valor à parte'}</span>
+                </button>
+              ))}
+            </div>
+            <label htmlFor="sale-value" className="mt-4 block text-sm font-semibold text-neutral-900">
+              Valor da venda (R$)
+            </label>
+            <input
+              id="sale-value"
+              value={saleValue}
+              onChange={(e) => setSaleValue(e.target.value.replace(/[^0-9.,]/g, ''))}
+              inputMode="decimal"
+              placeholder="960"
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
+            />
+            {saleError && <p className="mt-2 text-sm text-red-600">{saleError}</p>}
+            <div className="mt-5 flex gap-3">
+              <button type="button" onClick={() => { setSaleTarget(null); setSaleError(''); }} className="flex-1 rounded-full border border-neutral-300 py-2.5 font-semibold text-neutral-700">
+                Cancelar
+              </button>
+              <button type="button" onClick={confirmSale} disabled={saleSaving} className="flex-1 rounded-full bg-[#50BF41] py-2.5 font-bold text-white disabled:opacity-40">
+                {saleSaving ? 'Enviando…' : 'Confirmar venda'}
               </button>
             </div>
           </div>
