@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from 'react';
 import type { LeadRow } from '@/lib/supabase';
-import { leadCode } from '@/lib/utils';
 
 type EventRow = { session_id: string; event_name: string; step: string | null; created_at: string };
 
@@ -626,9 +625,6 @@ export default function Dashboard() {
                             </p>
                           )}
                         </div>
-                        <p className="mt-2 text-xs text-neutral-500">
-                          Código no WhatsApp: <span className="font-bold text-neutral-800">{leadCode(l.session_id) || '—'}</span> — é o código que aparece na mensagem que a lead manda ao clicar em “Falar com a Nutri”.
-                        </p>
                         <div className="mt-3 rounded-xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200">
                           {l.sale_status === 'vendido' ? (
                             <div>
