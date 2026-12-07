@@ -135,7 +135,7 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-xl flex-col items-center px-5 py-4">
-      <img src={logoSrc} onError={() => setLogoSrc(LOGO_URL)} alt="Maria Ribeiro Nutricionista" className="h-80 w-auto max-w-full object-contain" />
+      <img src={logoSrc} onError={() => setLogoSrc(LOGO_URL)} alt="Maria Ribeiro Nutricionista" className="h-[120px] w-auto max-w-full object-contain" />
 
       {/* Barra de progresso */}
       <div className="mt-4 h-2 w-full overflow-hidden rounded-full bg-neutral-200" aria-label="Progresso do formulário">
