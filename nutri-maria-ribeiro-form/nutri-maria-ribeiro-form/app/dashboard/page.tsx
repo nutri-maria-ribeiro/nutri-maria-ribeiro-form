@@ -25,6 +25,18 @@ function waLink(phone: string | null): string {
   return `https://wa.me/${digits}`;
 }
 
+function waLinkWithMessage(phone: string | null, message: string): string {
+  if (!phone) return '#';
+  const digits = phone.replace(/\D/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+function firstName(nome: string | null): string {
+  const n = (nome || '').trim();
+  if (!n) return '';
+  return n.split(/\s+/)[0];
+}
+
 function toCsv(leads: LeadRow[]): string {
   const header = ['nome', 'whatsapp', 'status', 'lead_status', 'ultima_etapa', 'objetivos', 'desafios', 'disposta_investir', 'utm_source', 'utm_medium', 'utm_campaign', 'created_at'];
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -32,6 +44,87 @@ function toCsv(leads: LeadRow[]): string {
     [l.nome, l.whatsapp, l.status, l.lead_status, l.last_step, (l.objetivos || []).join('; '), (l.desafios || []).join('; '), l.disposta_investir, l.utm_source, l.utm_medium, l.utm_campaign, l.created_at].map(esc).join(',')
   );
   return [header.join(','), ...rows].join('\n');
+}
+
+function defaultMessage(l: LeadRow): string {
+  const nome = firstName(l.nome) || 'tudo bem';
+  const objetivos = (l.objetivos || []).join(', ');
+  if (l.status === 'parcial') {
+    return `Oi ${nome}, aqui é a Maria Ribeiro. Vi que você começou a preencher meu formulário depois de ver meu anúncio, mas não conseguiu terminar. Ficou alguma dúvida por lá? Se quiser, me conta o que te fez procurar ajuda que eu te explico rapidinho como funciona o acompanhamento, sem compromisso.`;
+  }
+  if (l.lead_status === 'preparado') {
+    const objetivo = objetivos
+      ? `Vi que seu objetivo é ${objetivos}.`
+      : 'Vi que você quer cuidar da sua saúde com leveza.';
+    return `Oi ${nome}, aqui é a Maria Ribeiro. Obrigada por completar meu formulário depois de ver meu anúncio, obrigada pela confiança. ${objetivo} Quer que eu te explique rapidinho como funciona o acompanhamento? É sem compromisso.`;
+  }
+  return `Oi ${nome}, aqui é a Maria Ribeiro. Obrigada por responder meu formulário. Vi que agora talvez não seja o melhor momento para começar, e está tudo bem. Se quiser, posso te explicar rapidinho como funciona o acompanhamento, sem compromisso, e você decide com calma.`;
+}
+
+const PLAYBOOK: { title: string; text: string }[] = [
+  {
+    title: 'Abrir a conversa',
+    text: 'Cumprimente pelo nome, lembre que a pessoa começou o formulário depois de ver o anúncio e pergunte se ficou alguma dúvida. Não ofereça nada logo de cara.',
+  },
+  {
+    title: 'Descobrir o motivo',
+    text: 'Pergunte o que mais incomoda hoje, se é o intestino, o peso, a energia ou a rotina. Deixe a pessoa falar antes de explicar qualquer coisa.',
+  },
+  {
+    title: 'Gerar necessidade com empatia',
+    text: 'Mostre que você entendeu o motivo dela e conte, com calma, como outras mulheres com o mesmo objetivo passaram por isso. Sem prometer resultado e sem pressionar.',
+  },
+  {
+    title: 'Convidar sem pressão',
+    text: 'Ofereça explicar rapidinho como funciona o acompanhamento e deixe ela decidir. Se ela quiser pensar, está tudo bem.',
+  },
+  {
+    title: 'Se disser não',
+    text: 'Agradeça pela atenção, diga que a porta fica aberta e não insista. Uma resposta gentil agora vale mais do que uma venda forçada.',
+  },
+  {
+    title: 'Um toque gentil após 24h',
+    text: 'Se ela não responder, mande só uma mensagem curta no dia seguinte, perguntando se ficou alguma dúvida. Só uma, sem insistir.',
+  },
+];
+
+type FunnelStage = {
+  id: StageFilter;
+  label: string;
+  color: string;
+  width: number;
+  pulse: boolean;
+  hint: string;
+};
+
+const FUNNEL_STAGES: FunnelStage[] = [
+  { id: 'intro', label: 'Abriu o formulário', color: '#34D399', width: 100, pulse: false, hint: 'Quem abriu e saiu aqui nem deixou contato.' },
+  { id: 'nome', label: 'Chegou ao nome', color: '#2BB673', width: 88, pulse: false, hint: 'Quem chegou ao nome já mostrou interesse.' },
+  { id: 'whatsapp', label: 'Informou WhatsApp', color: '#57A4A0', width: 77, pulse: true, hint: 'Aqui já dá para entrar em contato. O lead já deixou o telefone, mesmo sem terminar o formulário.' },
+  { id: 'objetivos', label: 'Respondeu objetivos', color: '#3E8E8A', width: 67, pulse: false, hint: 'Primeira pergunta do formulário, sobre os objetivos.' },
+  { id: 'desafios', label: 'Respondeu desafios', color: '#2F7D7A', width: 58, pulse: false, hint: 'Segunda pergunta do formulário, sobre os desafios.' },
+  { id: 'investir', label: 'Completou (Sim/Não)', color: '#256B68', width: 50, pulse: false, hint: 'Quem completou o formulário, pronto ou não para investir.' },
+  { id: 'whatsapp_click', label: 'Clicou em Falar com a Nutri', color: '#1E3A4C', width: 43, pulse: true, hint: 'Esse lead já clicou em Falar com a Nutri. É o mais quente de todos.' },
+];
+
+const STAGE_FILTER_LABELS: Record<StageFilter, string> = {
+  todas: 'Todas as etapas',
+  intro: 'Abriu o formulário',
+  nome: 'Chegou ao nome',
+  whatsapp: 'Informou WhatsApp',
+  objetivos: 'Respondeu objetivos',
+  desafios: 'Respondeu desafios',
+  investir: 'Completou (Sim/Não)',
+  completo: 'Completou',
+  whatsapp_click: 'Clicou em Falar com a Nutri',
+};
+
+function stageMatches(l: LeadRow, stage: StageFilter): boolean {
+  if (stage === 'todas') return true;
+  if (stage === 'completo') return l.status === 'completo';
+  if (stage === 'whatsapp_click') return l.whatsapp_clicked;
+  if (stage === 'investir') return l.last_step === 'investir' || l.status === 'completo';
+  return l.last_step === stage;
 }
 
 export default function Dashboard() {
@@ -48,6 +141,21 @@ export default function Dashboard() {
   const [deleteText, setDeleteText] = useState('');
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
+
+  const [panelSearch, setPanelSearch] = useState('');
+  const [panelSort, setPanelSort] = useState<'recentes' | 'antigos' | 'nome'>('recentes');
+  const [panelPage, setPanelPage] = useState(1);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Record<string, string>>({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showPlaybook, setShowPlaybook] = useState(false);
+
+  function selectStage(stage: StageFilter) {
+    setStageFilter(stage);
+    setPanelPage(1);
+    setExpandedId(null);
+    setShowPlaybook(false);
+  }
 
   async function login(e?: React.FormEvent) {
     e?.preventDefault();
@@ -88,9 +196,7 @@ export default function Dashboard() {
       if (filter === 'parciais' && l.status !== 'parcial') return false;
       if (filter === 'sim' && l.lead_status !== 'preparado') return false;
       if (filter === 'nao' && l.lead_status !== 'nao_preparado') return false;
-      if (stageFilter === 'completo' && l.status !== 'completo') return false;
-      if (stageFilter === 'whatsapp_click' && !l.whatsapp_clicked) return false;
-      if (['intro', 'nome', 'whatsapp', 'objetivos', 'desafios', 'investir'].includes(stageFilter) && l.last_step !== stageFilter) return false;
+      if (!stageMatches(l, stageFilter)) return false;
       if (q && !(l.nome || '').toLowerCase().includes(q) && !(l.whatsapp || '').includes(q)) return false;
       return true;
     });
@@ -139,16 +245,46 @@ export default function Dashboard() {
       new Set(events.filter((e) => e.event_name === name && (!step || e.step === step)).map((e) => e.session_id)).size;
     const view = distinct('ViewContent') || leads.length;
     const steps = [
-      { label: 'Abriu o formulário', value: view },
-      { label: 'Chegou ao nome', value: distinct('FormStep', 'nome') || leads.length },
-      { label: 'Informou WhatsApp (lead parcial criado)', value: distinct('LeadParcial') || leads.filter((l) => l.whatsapp).length },
-      { label: 'Respondeu objetivos', value: distinct('FormStep', 'objetivos') || 0 },
-      { label: 'Respondeu desafios', value: distinct('FormStep', 'desafios') || 0 },
-      { label: 'Completou (Sim/Não)', value: leads.filter((l) => l.status === 'completo').length },
-      { label: 'Clicou em Falar com a Nutri (WhatsApp)', value: distinct('WhatsAppClick') || leads.filter((l) => l.whatsapp_clicked).length },
+      { id: 'intro' as StageFilter, label: 'Abriu o formulário', value: view },
+      { id: 'nome' as StageFilter, label: 'Chegou ao nome', value: distinct('FormStep', 'nome') || leads.length },
+      { id: 'whatsapp' as StageFilter, label: 'Informou WhatsApp (lead parcial criado)', value: distinct('LeadParcial') || leads.filter((l) => l.whatsapp).length },
+      { id: 'objetivos' as StageFilter, label: 'Respondeu objetivos', value: distinct('FormStep', 'objetivos') || 0 },
+      { id: 'desafios' as StageFilter, label: 'Respondeu desafios', value: distinct('FormStep', 'desafios') || 0 },
+      { id: 'investir' as StageFilter, label: 'Completou (Sim/Não)', value: leads.filter((l) => l.status === 'completo').length },
+      { id: 'whatsapp_click' as StageFilter, label: 'Clicou em Falar com a Nutri (WhatsApp)', value: distinct('WhatsAppClick') || leads.filter((l) => l.whatsapp_clicked).length },
     ];
     return steps.map((s, i) => ({ ...s, pct: view ? Math.round((s.value / view) * 100) : 0, drop: i === 0 ? 0 : steps[i - 1].value - s.value }));
   }, [events, leads]);
+
+  const funnelById = useMemo(() => {
+    const map = new Map<StageFilter, { value: number; pct: number; drop: number }>();
+    funnel.forEach((f) => map.set(f.id, { value: f.value, pct: f.pct, drop: f.drop }));
+    return map;
+  }, [funnel]);
+
+  const stageLeads = useMemo(() => leads.filter((l) => stageMatches(l, stageFilter)), [leads, stageFilter]);
+
+  const panelLeads = useMemo(() => {
+    const q = panelSearch.trim().toLowerCase();
+    const list = stageLeads.filter(
+      (l) => !q || (l.nome || '').toLowerCase().includes(q) || (l.whatsapp || '').includes(q)
+    );
+    const sorted = [...list].sort((a, b) => {
+      if (panelSort === 'nome') return (a.nome || '').localeCompare(b.nome || '', 'pt-BR');
+      const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+      const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+      return panelSort === 'antigos' ? ta - tb : tb - ta;
+    });
+    return sorted;
+  }, [stageLeads, panelSearch, panelSort]);
+
+  const panelPageSize = 5;
+  const panelTotalPages = Math.max(1, Math.ceil(panelLeads.length / panelPageSize));
+  const panelPageSafe = Math.min(panelPage, panelTotalPages);
+  const panelVisible = panelLeads.slice((panelPageSafe - 1) * panelPageSize, panelPageSafe * panelPageSize);
+
+  const selectedStage = FUNNEL_STAGES.find((s) => s.id === stageFilter);
+  const selectedFunnel = stageFilter === 'todas' ? null : funnelById.get(stageFilter);
 
   function exportCsv() {
     const blob = new Blob(['\ufeff' + toCsv(filtered)], { type: 'text/csv;charset=utf-8' });
@@ -158,6 +294,15 @@ export default function Dashboard() {
     a.download = `leads-maria-ribeiro-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  function copyMessage(l: LeadRow) {
+    const msg = messages[l.session_id] ?? defaultMessage(l);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(msg).catch(() => {});
+    }
+    setCopiedId(l.session_id);
+    window.setTimeout(() => setCopiedId((cur) => (cur === l.session_id ? null : cur)), 2000);
   }
 
   if (!authed) {
@@ -207,20 +352,252 @@ export default function Dashboard() {
 
       <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-bold text-neutral-900">Funil por etapa</h2>
-        <div className="mt-4 space-y-3">
-          {funnel.map((f) => (
-            <div key={f.label}>
-              <div className="flex justify-between text-sm">
-                <span className="font-medium text-neutral-700">{f.label}</span>
-                <span className="font-bold text-neutral-900">
-                  {f.value} · {f.pct}%{f.drop > 0 ? ` · -${f.drop} na etapa` : ''}
-                </span>
-              </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-neutral-100">
-                <div className="h-full rounded-full bg-[#57A4A0]" style={{ width: `${f.pct}%` }} />
-              </div>
+        <p className="mt-1 text-sm text-neutral-500">Clique numa etapa do funil para ver quem parou ali. A lista de leads ao lado muda na hora.</p>
+        <div className="mt-5 grid gap-6 lg:grid-cols-2">
+          <div>
+            <div
+              aria-hidden="true"
+              className="mx-auto h-7 w-full max-w-md rounded-[50%] border border-[#2BB673]/40"
+              style={{ background: 'radial-gradient(ellipse at center, #5EEAD4 0%, #2BB673 55%, #1E7A6E 100%)' }}
+            />
+            <div className="mt-1 space-y-1.5">
+              {FUNNEL_STAGES.map((stage) => {
+                const data = funnelById.get(stage.id);
+                const value = data?.value ?? 0;
+                const pct = data?.pct ?? 0;
+                const selected = stageFilter === stage.id;
+                return (
+                  <div key={stage.id}>
+                    <p className="mb-1 text-xs font-semibold text-neutral-700 sm:hidden">
+                      {stage.label} · {value} {value === 1 ? 'pessoa' : 'pessoas'} · {pct}%
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <span className="hidden w-32 shrink-0 text-right text-xs font-medium text-neutral-700 sm:block">{stage.label}</span>
+                      <div className="relative min-w-0 flex-1">
+                        {stage.pulse && (
+                          <span className="absolute -left-1 top-1/2 z-10 flex h-2.5 w-2.5 -translate-y-1/2">
+                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#50BF41] opacity-75" />
+                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#50BF41]" />
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => selectStage(stage.id)}
+                          aria-pressed={selected}
+                          title={`${stage.label}: ${value} pessoas, ${pct}%`}
+                          className="mx-auto block h-11 text-white transition hover:brightness-110"
+                          style={{
+                            width: `${stage.width}%`,
+                            minWidth: 72,
+                            background: `linear-gradient(180deg, ${stage.color}, ${stage.color}CC)`,
+                            clipPath: 'polygon(0 0, 100% 0, 93% 100%, 7% 100%)',
+                            filter: selected ? 'drop-shadow(0 0 8px rgba(180,21,90,0.55)) brightness(1.08)' : undefined,
+                          }}
+                        >
+                          <span className="text-base font-bold">{pct}%</span>
+                        </button>
+                      </div>
+                      <span className="hidden w-20 shrink-0 text-xs font-bold text-neutral-900 sm:block">
+                        {value} {value === 1 ? 'pessoa' : 'pessoas'}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+            <p className="mt-3 text-center text-xs text-neutral-400">As larguras são só para enxergar bem. Os números são os reais.</p>
+          </div>
+
+          <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#57A4A0]">Etapa selecionada</p>
+                <h3 className="mt-1 text-base font-bold text-neutral-900">
+                  {stageFilter === 'todas' ? 'Todas as etapas' : STAGE_FILTER_LABELS[stageFilter]}
+                </h3>
+                <p className="mt-1 text-sm text-neutral-600">
+                  {stageFilter === 'todas'
+                    ? `${stageLeads.length} ${stageLeads.length === 1 ? 'lead' : 'leads'} no total. Clique numa etapa do funil para ver só quem parou ali.`
+                    : `${selectedFunnel?.value ?? 0} ${(selectedFunnel?.value ?? 0) === 1 ? 'pessoa chegou' : 'pessoas chegaram'} aqui · ${selectedFunnel?.pct ?? 0}% das visitas. ${selectedStage?.hint ?? ''}`}
+                </p>
+                {(stageFilter === 'whatsapp' || stageFilter === 'whatsapp_click') && (
+                  <p className="mt-2 text-sm font-semibold text-green-700">Aqui já dá para entrar em contato com esse lead.</p>
+                )}
+              </div>
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-neutral-900 ring-1 ring-neutral-200">
+                {panelLeads.length} {panelLeads.length === 1 ? 'lead' : 'leads'}
+              </span>
+            </div>
+
+            {stageLeads.length > 3 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <input
+                  value={panelSearch}
+                  onChange={(e) => {
+                    setPanelSearch(e.target.value);
+                    setPanelPage(1);
+                  }}
+                  placeholder="Buscar por nome ou telefone…"
+                  className="min-w-40 flex-1 rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm outline-none focus:border-[#57A4A0]"
+                />
+                <select
+                  value={panelSort}
+                  onChange={(e) => {
+                    setPanelSort(e.target.value as 'recentes' | 'antigos' | 'nome');
+                    setPanelPage(1);
+                  }}
+                  className="rounded-full border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#57A4A0]"
+                  aria-label="Ordenar leads"
+                >
+                  <option value="recentes">Mais recentes</option>
+                  <option value="antigos">Mais antigos</option>
+                  <option value="nome">Nome A–Z</option>
+                </select>
+              </div>
+            )}
+
+            <div className="mt-3 space-y-2">
+              {panelVisible.length === 0 && (
+                <p className="rounded-xl bg-white px-3 py-4 text-center text-sm text-neutral-500 ring-1 ring-neutral-200">
+                  Ninguém com nome e telefone parou aqui. Quem saiu nesta parte nem deixou contato.
+                </p>
+              )}
+              {panelVisible.map((l) => {
+                const expanded = expandedId === l.session_id;
+                const msg = messages[l.session_id] ?? defaultMessage(l);
+                const missing: string[] = [];
+                if (l.status === 'parcial') {
+                  if (!(l.objetivos || []).length) missing.push('Objetivos');
+                  if (!(l.desafios || []).length) missing.push('Desafios');
+                  if (!l.disposta_investir) missing.push('Sim ou Não');
+                }
+                return (
+                  <div key={l.session_id} className="rounded-xl bg-white ring-1 ring-neutral-200">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedId(expanded ? null : l.session_id)}
+                      aria-expanded={expanded}
+                      className="flex w-full items-center gap-3 px-3 py-3 text-left"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#57A4A0]/15 text-sm font-bold text-[#1E7A6E]">
+                        {(l.nome || '?').trim().charAt(0).toUpperCase() || '?'}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-neutral-900">{l.nome || '—'}</span>
+                        <span className="block text-xs text-neutral-500">{l.whatsapp || '—'}</span>
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${
+                          l.status === 'completo' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {l.status === 'completo' ? 'Completo' : 'Parcial'}
+                      </span>
+                      <span className="hidden shrink-0 text-xs text-neutral-500 sm:block">
+                        {l.created_at ? new Date(l.created_at).toLocaleDateString('pt-BR') : '—'}
+                      </span>
+                      <span className="shrink-0 text-neutral-400">{expanded ? '▲' : '▼'}</span>
+                    </button>
+                    {expanded && (
+                      <div className="border-t border-neutral-100 px-3 py-3">
+                        <h4 className="text-sm font-bold text-neutral-900">Respostas do formulário</h4>
+                        <div className="mt-2 space-y-1 text-sm text-neutral-700">
+                          <p>
+                            <span className="font-semibold">Objetivos:</span> {(l.objetivos || []).length ? l.objetivos.join(', ') : 'Ainda não respondeu'}
+                          </p>
+                          <p>
+                            <span className="font-semibold">Desafios:</span> {(l.desafios || []).length ? l.desafios.join(', ') : 'Ainda não respondeu'}
+                          </p>
+                          <p>
+                            <span className="font-semibold">Disposta a investir:</span>{' '}
+                            {l.disposta_investir ? l.disposta_investir : 'Ainda não respondeu'}
+                          </p>
+                          {missing.length > 0 && (
+                            <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800">
+                              Ainda falta responder: {missing.join(', ')}. Descubra isso na conversa.
+                            </p>
+                          )}
+                        </div>
+                        <h4 className="mt-4 text-sm font-bold text-neutral-900">Mensagem pronta de abordagem</h4>
+                        <p className="mt-1 text-xs text-neutral-500">Edite como quiser. O texto vai sem nenhum emoji, para chegar certinho no WhatsApp.</p>
+                        <textarea
+                          value={msg}
+                          onChange={(e) => setMessages((prev) => ({ ...prev, [l.session_id]: e.target.value }))}
+                          rows={4}
+                          className="mt-2 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-[#57A4A0]"
+                        />
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {l.whatsapp ? (
+                            <a
+                              href={waLinkWithMessage(l.whatsapp, msg)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="rounded-full bg-[#50BF41] px-4 py-2 text-sm font-bold text-white"
+                            >
+                              Chamar no WhatsApp
+                            </a>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => copyMessage(l)}
+                            className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700"
+                          >
+                            {copiedId === l.session_id ? 'Copiado' : 'Copiar mensagem'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {panelTotalPages > 1 && (
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <button
+                  type="button"
+                  disabled={panelPageSafe <= 1}
+                  onClick={() => setPanelPage(panelPageSafe - 1)}
+                  className="rounded-full border border-neutral-300 px-3 py-1.5 font-semibold text-neutral-700 disabled:opacity-40"
+                >
+                  Anterior
+                </button>
+                <span className="text-neutral-500">
+                  Página {panelPageSafe} de {panelTotalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={panelPageSafe >= panelTotalPages}
+                  onClick={() => setPanelPage(panelPageSafe + 1)}
+                  className="rounded-full border border-neutral-300 px-3 py-1.5 font-semibold text-neutral-700 disabled:opacity-40"
+                >
+                  Próxima
+                </button>
+              </div>
+            )}
+
+            {(stageFilter === 'whatsapp' || stageFilter === 'whatsapp_click') && (
+              <div className="mt-4 border-t border-neutral-200 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPlaybook((v) => !v)}
+                  aria-expanded={showPlaybook}
+                  className="w-full rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700"
+                >
+                  {showPlaybook ? 'Esconder roteiro da conversa' : 'Ver roteiro da conversa'}
+                </button>
+                {showPlaybook && (
+                  <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700">
+                    {PLAYBOOK.map((step) => (
+                      <li key={step.title}>
+                        <span className="font-semibold text-neutral-900">{step.title}.</span> {step.text}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
@@ -253,7 +630,7 @@ export default function Dashboard() {
                 ['whatsapp_click', 'Clicou no WhatsApp'],
               ] as [StageFilter, string][]
             ).map(([id, label]) => (
-              <button key={id} onClick={() => setStageFilter(id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${stageFilter === id ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
+              <button key={id} onClick={() => selectStage(id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${stageFilter === id ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
                 {label} ({stageCounts[id]})
               </button>
             ))}
