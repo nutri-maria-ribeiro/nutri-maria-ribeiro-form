@@ -24,8 +24,20 @@ create table if not exists public.leads (
   utm_content text,
   utm_term text,
   fbclid text,
+  fbp text,
+  fbc text,
   referrer text,
   whatsapp_clicked boolean not null default false,
+  -- Fase 1 — venda no WhatsApp (marcada manualmente no dashboard):
+  -- sale_status null = ainda não vendeu; 'vendido' = pacote fechado.
+  -- sale_event_id é o event_id do Purchase enviado à Meta (deduplicação).
+  -- sale_capi_sent diz se a Meta recebeu o evento (false = reenviar).
+  sale_status text check (sale_status in ('vendido')),
+  sale_plan text check (sale_plan in ('trimestral', 'semestral', 'anual', 'avulso')),
+  sale_value numeric(10,2),
+  sold_at timestamptz,
+  sale_event_id text,
+  sale_capi_sent boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
