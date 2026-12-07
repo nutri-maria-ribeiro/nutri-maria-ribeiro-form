@@ -196,20 +196,20 @@ export function saleCapiInput(args: {
 
 /**
  * Quais eventos CAPI correspondem a um evento do funil.
- * Só eventos com telefone conhecido vão para a CAPI — ViewContent e FormStep
- * ficam só no Pixel do navegador (sem dado de usuário para melhorar o match).
- * WhatsAppClick vira dois eventos, igual ao navegador: Contact (padrão) +
- * WhatsAppClick (personalizado), com o mesmo event_id (a deduplicação da
- * Meta é por event_name + event_id, então não há conflito entre eles).
+ * Enxugamento 07/12/2026: só Lead e WhatsAppClick->Contact vão para a Meta.
+ * FormStep, LeadParcial e LeadQualificado ficam SÓ no Supabase/dashboard
+ * (a rota /api/events sempre grava no form_events antes de chamar isto) —
+ * são diagnóstico de funil, não sinal de otimização. LeadQualificado era
+ * duplicata do Lead Sim (Lead já leva lead_status=preparado) e
+ * WhatsAppClick era cópia 1:1 do Contact.
+ * ViewContent e FormStep ficam só no Pixel do navegador (sem dado de
+ * usuário para melhorar o match) — ViewContent nem chega aqui.
  */
 export function capiEventsFor(
   eventName: string,
   base: Omit<CapiEventInput, 'eventName'>,
 ): CapiEventInput[] {
-  const contentName = 'Formulario Nutri Maria Ribeiro';
   switch (eventName) {
-    case 'LeadParcial':
-      return [{ ...base, eventName: 'LeadParcial', customData: { content_name: contentName, step: 'whatsapp' } }];
     case 'Lead':
       return [
         {
@@ -218,13 +218,9 @@ export function capiEventsFor(
           customData: { content_name: 'Formulario completo', lead_status: base.customData?.lead_status ?? undefined },
         },
       ];
-    case 'LeadQualificado':
-      return [{ ...base, eventName: 'LeadQualificado', customData: { content_name: contentName, lead_status: 'preparado' } }];
     case 'WhatsAppClick':
-      return [
-        { ...base, eventName: 'Contact', customData: { content_name: 'WhatsApp Sim' } },
-        { ...base, eventName: 'WhatsAppClick', customData: { content_name: 'WhatsApp Sim' } },
-      ];
+      // Só o Contact (padrão). O WhatsAppClick personalizado foi removido.
+      return [{ ...base, eventName: 'Contact', customData: { content_name: 'WhatsApp Sim' } }];
     default:
       return [];
   }
