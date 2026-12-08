@@ -423,7 +423,7 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-8">
+    <main className="mx-auto w-full max-w-[1600px] px-5 py-8 lg:px-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Dashboard — Maria Ribeiro</h1>
