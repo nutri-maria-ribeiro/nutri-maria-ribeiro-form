@@ -38,10 +38,10 @@ function firstName(nome: string | null): string {
 }
 
 function toCsv(leads: LeadRow[]): string {
-  const header = ['nome', 'whatsapp', 'status', 'lead_status', 'ultima_etapa', 'objetivos', 'desafios', 'disposta_investir', 'utm_source', 'utm_medium', 'utm_campaign', 'created_at', 'venda_status', 'venda_plano', 'venda_valor', 'venda_data', 'venda_meta_enviada'];
+  const header = ['nome', 'whatsapp', 'status', 'lead_status', 'ultima_etapa', 'objetivos', 'desafios', 'disposta_investir', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'created_at', 'venda_status', 'venda_plano', 'venda_valor', 'venda_data', 'venda_meta_enviada'];
   const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const rows = leads.map((l) =>
-    [l.nome, l.whatsapp, l.status, l.lead_status, l.last_step, (l.objetivos || []).join('; '), (l.desafios || []).join('; '), l.disposta_investir, l.utm_source, l.utm_medium, l.utm_campaign, l.created_at, l.sale_status, l.sale_plan, l.sale_value, l.sold_at, l.sale_capi_sent].map(esc).join(',')
+    [l.nome, l.whatsapp, l.status, l.lead_status, l.last_step, (l.objetivos || []).join('; '), (l.desafios || []).join('; '), l.disposta_investir, l.utm_source, l.utm_medium, l.utm_campaign, l.utm_content, l.created_at, l.sale_status, l.sale_plan, l.sale_value, l.sold_at, l.sale_capi_sent].map(esc).join(',')
   );
   return [header.join(','), ...rows].join('\n');
 }
@@ -364,6 +364,23 @@ export default function Dashboard() {
   }, [funnel]);
 
   const stageLeads = useMemo(() => leads.filter((l) => stageMatches(l, stageFilter)), [leads, stageFilter]);
+
+  // Leads por anúncio: utm_content é o nome do anúncio ({{ad.name}}).
+  // A coluna Origem da tabela mostrava só source / conjunto / campanha,
+  // por isso não dava para ver qual anúncio trouxe cada lead.
+  const leadsByAd = useMemo(() => {
+    const map = new Map<string, { total: number; sim: number; nao: number; parcial: number }>();
+    leads.forEach((l) => {
+      const ad = (l.utm_content || '').trim() || 'Sem anúncio identificado';
+      const cur = map.get(ad) || { total: 0, sim: 0, nao: 0, parcial: 0 };
+      cur.total += 1;
+      if (l.status === 'parcial') cur.parcial += 1;
+      else if (l.lead_status === 'preparado') cur.sim += 1;
+      else if (l.lead_status === 'nao_preparado') cur.nao += 1;
+      map.set(ad, cur);
+    });
+    return [...map.entries()].map(([ad, c]) => ({ ad, ...c })).sort((a, b) => b.total - a.total);
+  }, [leads]);
 
   const panelLeads = useMemo(() => {
     const q = panelSearch.trim().toLowerCase();
@@ -740,6 +757,44 @@ export default function Dashboard() {
       </section>
 
       <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-lg font-bold text-neutral-900">Leads por anúncio</h2>
+        <p className="mt-1 text-xs leading-relaxed text-neutral-500">
+          O anúncio é o <code className="rounded bg-neutral-100 px-1">utm_content</code> do link do anúncio. A coluna Origem da tabela abaixo também passa a mostrar o anúncio de cada lead.
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead>
+              <tr className="border-b text-xs uppercase text-neutral-500">
+                <th className="py-2 pr-3">Anúncio</th>
+                <th className="py-2 pr-3">Leads</th>
+                <th className="py-2 pr-3">Sim (prontos)</th>
+                <th className="py-2 pr-3">Não</th>
+                <th className="py-2">Parciais</th>
+              </tr>
+            </thead>
+            <tbody>
+              {leadsByAd.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="py-3 text-neutral-500">
+                    Nenhum lead ainda.
+                  </td>
+                </tr>
+              )}
+              {leadsByAd.map((r) => (
+                <tr key={r.ad} className="border-b align-top">
+                  <td className="py-3 pr-3 font-semibold text-neutral-900">{r.ad}</td>
+                  <td className="py-3 pr-3 font-bold">{r.total}</td>
+                  <td className="py-3 pr-3">{r.sim}</td>
+                  <td className="py-3 pr-3">{r.nao}</td>
+                  <td className="py-3">{r.parcial}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
         <div className="flex flex-wrap items-center gap-2">
           {(['todos', 'parciais', 'sim', 'nao'] as Filter[]).map((f) => (
             <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === f ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
@@ -813,7 +868,10 @@ export default function Dashboard() {
                       </button>
                     )}
                   </td>
-                  <td className="py-3 pr-3 text-neutral-600">{[l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') || '—'}</td>
+                  <td className="py-3 pr-3 text-neutral-600">
+                    {[l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') || '—'}
+                    {l.utm_content && <div className="mt-1 font-semibold text-neutral-900">Anúncio: {l.utm_content}</div>}
+                  </td>
                   <td className="py-3 pr-3 text-xs text-neutral-600">
                     {(l.objetivos || []).length ? `Obj: ${(l.objetivos || []).join('; ')}` : ''}
                     {(l.desafios || []).length ? <br /> : null}
