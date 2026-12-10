@@ -10,6 +10,21 @@ export function getSupabase(): SupabaseClient | null {
   return client;
 }
 
+let adminClient: SupabaseClient | null = null;
+
+// Cliente com a service_role key — SÓ no servidor (rotas de API).
+// Bypassa o RLS: usar apenas para operações que o anon não pode fazer.
+// O RLS das tabelas leads e form_events não tem política de DELETE para
+// anon, então o DELETE com a chave anon é bloqueado em silêncio.
+// A chave NUNCA pode ter prefixo NEXT_PUBLIC_ (ela não pode ir para o navegador).
+export function getSupabaseAdmin(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  if (!adminClient) adminClient = createClient(url, key);
+  return adminClient;
+}
+
 export function isSupabaseConfigured(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
