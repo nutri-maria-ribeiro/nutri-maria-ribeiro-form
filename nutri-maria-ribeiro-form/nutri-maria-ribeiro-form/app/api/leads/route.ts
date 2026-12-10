@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabase } from '@/lib/supabase';
+import { getSupabase, getSupabaseAdmin } from '@/lib/supabase';
 
 type LeadPayload = {
   session_id: string;
@@ -122,9 +122,12 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: false, error: 'session_id obrigatório' }, { status: 400 });
   }
 
-  const supabase = getSupabase();
+  // DELETE com a service_role key: o RLS não tem política de DELETE para
+  // anon, então com a chave anon o delete é bloqueado em silêncio (a rota
+  // respondia ok sem apagar nada). Com a service_role o RLS é bypassado.
+  const supabase = getSupabaseAdmin();
   if (!supabase) {
-    return NextResponse.json({ ok: false, error: 'Supabase não configurado' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Exclusão não configurada no servidor (SUPABASE_SERVICE_ROLE_KEY ausente)' }, { status: 500 });
   }
 
   const [eventsRes, leadsRes] = await Promise.all([
@@ -133,6 +136,13 @@ export async function DELETE(req: NextRequest) {
   ]);
   if (eventsRes.error) return NextResponse.json({ ok: false, error: eventsRes.error.message }, { status: 500 });
   if (leadsRes.error) return NextResponse.json({ ok: false, error: leadsRes.error.message }, { status: 500 });
+  // Conferir que a linha sumiu de verdade: o delete com anon retornava
+  // sucesso sem apagar nada; sem essa checagem o dashboard removeria o
+  // lead só da tela e ele voltaria ao recarregar.
+  const deletedRows = leadsRes.data as unknown;
+  if (Array.isArray(deletedRows) && deletedRows.length === 0) {
+    return NextResponse.json({ ok: false, error: 'Lead não apagado no banco (nenhuma linha removida)' }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true });
 }
