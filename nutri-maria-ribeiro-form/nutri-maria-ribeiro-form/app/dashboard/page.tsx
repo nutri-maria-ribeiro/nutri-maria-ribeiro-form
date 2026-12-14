@@ -381,6 +381,14 @@ export default function Dashboard() {
   const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [hideSensitive, setHideSensitive] = useState(false);
+  const [nowHour, setNowHour] = useState(() => new Date().getHours());
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNowHour(new Date().getHours()), 60000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const saudacao = nowHour >= 5 && nowHour < 12 ? 'Bom dia' : nowHour >= 12 && nowHour < 18 ? 'Boa tarde' : 'Boa noite';
 
   useEffect(() => {
     try {
@@ -1016,7 +1024,7 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Dashboard — Maria Ribeiro</h1>
-          <p className="text-sm text-neutral-500">Leads, cliques e abandono por etapa do funil.</p>
+          <p className="text-sm text-neutral-500">{saudacao}, Rodrigo. Leads, cliques e abandono por etapa do funil.</p>
         </div>
         <button onClick={exportCsv} className="rounded-full bg-[#57A4A0] px-5 py-2.5 font-semibold text-white">
           Exportar CSV ({filtered.length})
