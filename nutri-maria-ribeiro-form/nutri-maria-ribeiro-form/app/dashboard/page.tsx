@@ -380,6 +380,35 @@ export default function Dashboard() {
   const [copiedRecoveryId, setCopiedRecoveryId] = useState<string | null>(null);
   const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [hideSensitive, setHideSensitive] = useState(false);
+
+  useEffect(() => {
+    try {
+      setHideSensitive(window.localStorage.getItem('dashboard-hide-sensitive') === '1');
+    } catch {}
+  }, []);
+
+  function toggleSensitive() {
+    setHideSensitive((v) => {
+      try {
+        window.localStorage.setItem('dashboard-hide-sensitive', v ? '0' : '1');
+      } catch {}
+      return !v;
+    });
+  }
+
+  // Olhinho: mascara nome e telefone para print e compartilhamento de tela.
+  function displayName(nome: string | null): string {
+    return nome || 'Sem nome';
+  }
+  function displayPhone(phone: string | null): string {
+    if (!phone) return '—';
+    if (!hideSensitive) return phone;
+    const digits = phone.replace(/\D/g, '');
+    const ddd = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2, 4) : '';
+    const last4 = digits.slice(-4);
+    return ddd ? `+55 ${ddd} •••••-${last4}` : `•••••-${last4}`;
+  }
   const [copiedPhone, setCopiedPhone] = useState(false);
   const [roteiros, setRoteiros] = useState<RoteiroRow[]>([]);
   const [roteirosLoaded, setRoteirosLoaded] = useState(false);
@@ -956,6 +985,28 @@ export default function Dashboard() {
               </span>
             </button>
           </nav>
+          <button
+            type="button"
+            onClick={toggleSensitive}
+            aria-pressed={hideSensitive}
+            title={hideSensitive ? 'Mostrar o celular dos leads' : 'Ocultar o celular dos leads, mantendo os 4 últimos números'}
+            className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition lg:justify-start lg:px-4 ${hideSensitive ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+          >
+            {hideSensitive ? (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a13.16 13.16 0 0 1-1.67 2.68" />
+                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 8 10 8a9.74 9.74 0 0 0 5.39-1.61" />
+                <line x1="2" x2="22" y1="2" y2="22" />
+                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+              </svg>
+            ) : (
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            )}
+            <span className="hidden sm:inline">{hideSensitive ? 'Dados ocultos' : 'Ocultar dados'}</span>
+          </button>
         </div>
       </aside>
 
@@ -1129,7 +1180,7 @@ export default function Dashboard() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-base font-bold text-neutral-900">{l.nome || 'Sem nome'}</span>
+                        <span className="truncate text-base font-bold text-neutral-900">{displayName(l.nome)}</span>
                         {isNew && <span className="rounded-full bg-[#B4155A] px-2 py-0.5 text-[11px] font-bold text-white">Novo</span>}
                         {l.lead_status === 'preparado' && <span className="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">Sim</span>}
                         {l.lead_status === 'nao_preparado' && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] font-bold text-neutral-700">Não</span>}
@@ -1164,7 +1215,7 @@ export default function Dashboard() {
                     {initials(selectedLead.nome)}
                   </span>
                   <div className="min-w-0">
-                    <h3 className="truncate text-lg font-bold text-neutral-900">{selectedLead.nome || 'Sem nome'}</h3>
+                    <h3 className="truncate text-lg font-bold text-neutral-900">{displayName(selectedLead.nome)}</h3>
                     <button
                       type="button"
                       onClick={() => {
@@ -1175,7 +1226,7 @@ export default function Dashboard() {
                       className="text-sm font-semibold text-neutral-600 hover:text-neutral-900"
                       title="Copiar telefone"
                     >
-                      {selectedLead.whatsapp || '—'} {copiedPhone ? '· copiado' : '· copiar'}
+                      {displayPhone(selectedLead.whatsapp)} {copiedPhone ? '· copiado' : '· copiar'}
                     </button>
                   </div>
                 </div>
@@ -1226,7 +1277,7 @@ export default function Dashboard() {
                   value={messages[selectedLead.session_id] ?? defaultMessage(selectedLead)}
                   onChange={(e) => setMessages((prev) => ({ ...prev, [selectedLead.session_id]: e.target.value }))}
                   rows={5}
-                  className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]"
+                  className={`mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]`}
                 />
                 <div className="mt-3 space-y-2">
                   <a
@@ -1379,7 +1430,7 @@ export default function Dashboard() {
                   >
                     <span className={`shrink-0 text-neutral-500 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-base font-bold text-neutral-900">{l.nome || 'Sem nome'} <span className="text-sm font-semibold text-neutral-500">{l.whatsapp}</span></span>
+                      <span className="block truncate text-base font-bold text-neutral-900">{displayName(l.nome)} <span className="text-sm font-semibold text-neutral-500">{displayPhone(l.whatsapp)}</span></span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
                         <span className={`rounded-full px-2 py-0.5 font-bold ${statusInfo.classes}`}>{statusInfo.label}</span>
                         <span>parou {timeAgo(l.updated_at || l.created_at)}</span>
@@ -1404,7 +1455,7 @@ export default function Dashboard() {
                         value={msg}
                         onChange={(e) => setRecoveryMessages((prev) => ({ ...prev, [l.session_id]: e.target.value }))}
                         rows={5}
-                        className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]"
+                        className={`mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]`}
                       />
                       <div className="mt-3 flex flex-wrap gap-2">
                         <a
