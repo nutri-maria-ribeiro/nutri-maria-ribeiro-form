@@ -14,6 +14,8 @@ type RoteiroPayload = {
   categoria?: string | null;
   status?: string;
   conteudo?: string;
+  tags?: string[];
+  link?: string | null;
 };
 
 function authorize(req: NextRequest): NextResponse | null {
@@ -34,12 +36,22 @@ function cleanPayload(body: RoteiroPayload) {
   const status: RoteiroStatus = STATUSES.includes(body.status as RoteiroStatus)
     ? (body.status as RoteiroStatus)
     : 'ideia';
+  const tags = Array.from(
+    new Set(
+      (Array.isArray(body.tags) ? body.tags : [])
+        .map((t) => String(t).trim())
+        .filter(Boolean)
+        .slice(0, 12),
+    ),
+  );
   return {
     value: {
       titulo,
       categoria: body.categoria ? String(body.categoria).trim() : null,
       status,
       conteudo: String(body.conteudo || ''),
+      tags,
+      link: body.link ? String(body.link).trim() : null,
     },
   };
 }
