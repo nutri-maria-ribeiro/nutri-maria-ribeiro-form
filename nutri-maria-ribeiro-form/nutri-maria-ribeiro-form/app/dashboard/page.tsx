@@ -9,6 +9,34 @@ type Filter = 'todos' | 'parciais' | 'sim' | 'nao';
 
 type StageFilter = 'todas' | 'intro' | 'nome' | 'whatsapp' | 'objetivos' | 'desafios' | 'investir' | 'completo' | 'whatsapp_click';
 
+// Ambiente de roteiros de vídeo da Maria, ao lado do funil no dashboard.
+type RoteiroStatus = 'ideia' | 'pronto' | 'gravado' | 'postado';
+
+type RoteiroRow = {
+  id: string;
+  titulo: string;
+  categoria: string | null;
+  status: RoteiroStatus;
+  conteudo: string;
+  created_at: string;
+  updated_at: string;
+};
+
+const ROTEIRO_STATUS: { id: RoteiroStatus; label: string; classes: string }[] = [
+  { id: 'ideia', label: 'Ideia', classes: 'bg-amber-100 text-amber-800' },
+  { id: 'pronto', label: 'Pronto p/ gravar', classes: 'bg-sky-100 text-sky-800' },
+  { id: 'gravado', label: 'Gravado', classes: 'bg-violet-100 text-violet-800' },
+  { id: 'postado', label: 'Postado', classes: 'bg-green-100 text-green-800' },
+];
+
+function roteiroStatusLabel(status: string): string {
+  return ROTEIRO_STATUS.find((s) => s.id === status)?.label || status;
+}
+
+function roteiroStatusClasses(status: string): string {
+  return ROTEIRO_STATUS.find((s) => s.id === status)?.classes || 'bg-neutral-100 text-neutral-700';
+}
+
 const STEP_LABELS: Record<string, string> = {
   intro: 'Introdução',
   nome: 'Nome',
@@ -171,6 +199,28 @@ export default function Dashboard() {
   const [messages, setMessages] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showPlaybook, setShowPlaybook] = useState(false);
+
+  // Coluna lateral: Dashboard (funil) e Roteiros da Maria.
+  const [view, setView] = useState<'funil' | 'roteiros'>('funil');
+  const [roteiros, setRoteiros] = useState<RoteiroRow[]>([]);
+  const [roteirosLoaded, setRoteirosLoaded] = useState(false);
+  const [roteirosLoading, setRoteirosLoading] = useState(false);
+  const [roteirosError, setRoteirosError] = useState('');
+  const [roteiroSearch, setRoteiroSearch] = useState('');
+  const [roteiroStatusFilter, setRoteiroStatusFilter] = useState<'todos' | RoteiroStatus>('todos');
+  const [expandedRoteiroId, setExpandedRoteiroId] = useState<string | null>(null);
+  const [copiedRoteiroId, setCopiedRoteiroId] = useState<string | null>(null);
+  // Editor de roteiro: editingId null = novo roteiro.
+  const [roteiroEditorOpen, setRoteiroEditorOpen] = useState(false);
+  const [editingRoteiroId, setEditingRoteiroId] = useState<string | null>(null);
+  const [roteiroTitulo, setRoteiroTitulo] = useState('');
+  const [roteiroCategoria, setRoteiroCategoria] = useState('');
+  const [roteiroStatus, setRoteiroStatus] = useState<RoteiroStatus>('ideia');
+  const [roteiroConteudo, setRoteiroConteudo] = useState('');
+  const [roteiroSaving, setRoteiroSaving] = useState(false);
+  const [roteiroSaveError, setRoteiroSaveError] = useState('');
+  const [roteiroDeleteTarget, setRoteiroDeleteTarget] = useState<RoteiroRow | null>(null);
+  const [roteiroDeleting, setRoteiroDeleting] = useState(false);
 
   function selectStage(stage: StageFilter) {
     setStageFilter(stage);
@@ -406,6 +456,124 @@ export default function Dashboard() {
     window.setTimeout(() => setCopiedId((cur) => (cur === l.session_id ? null : cur)), 2000);
   }
 
+  // --- Roteiros da Maria ---
+
+  async function loadRoteiros() {
+    setRoteirosLoading(true);
+    setRoteirosError('');
+    try {
+      const res = await fetch('/api/roteiros', { headers: { 'x-dashboard-password': password } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível carregar os roteiros.');
+      setRoteiros(data.roteiros || []);
+      setRoteirosLoaded(true);
+    } catch (err) {
+      setRoteirosError(err instanceof Error ? err.message : 'Erro ao carregar os roteiros.');
+    } finally {
+      setRoteirosLoading(false);
+    }
+  }
+
+  function openView(next: 'funil' | 'roteiros') {
+    setView(next);
+    if (next === 'roteiros' && !roteirosLoaded && !roteirosLoading) void loadRoteiros();
+  }
+
+  function openNewRoteiro() {
+    setEditingRoteiroId(null);
+    setRoteiroTitulo('');
+    setRoteiroCategoria('');
+    setRoteiroStatus('ideia');
+    setRoteiroConteudo('');
+    setRoteiroSaveError('');
+    setRoteiroEditorOpen(true);
+  }
+
+  function openEditRoteiro(r: RoteiroRow) {
+    setEditingRoteiroId(r.id);
+    setRoteiroTitulo(r.titulo || '');
+    setRoteiroCategoria(r.categoria || '');
+    setRoteiroStatus(r.status || 'ideia');
+    setRoteiroConteudo(r.conteudo || '');
+    setRoteiroSaveError('');
+    setRoteiroEditorOpen(true);
+  }
+
+  async function saveRoteiro() {
+    if (!roteiroTitulo.trim()) {
+      setRoteiroSaveError('Informe o título do roteiro.');
+      return;
+    }
+    setRoteiroSaving(true);
+    setRoteiroSaveError('');
+    try {
+      const res = await fetch('/api/roteiros', {
+        method: editingRoteiroId ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({
+          id: editingRoteiroId,
+          titulo: roteiroTitulo.trim(),
+          categoria: roteiroCategoria.trim() || null,
+          status: roteiroStatus,
+          conteudo: roteiroConteudo,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível salvar o roteiro.');
+      const saved = data.roteiro as RoteiroRow;
+      setRoteiros((prev) => {
+        const exists = prev.some((r) => r.id === saved.id);
+        const list = exists ? prev.map((r) => (r.id === saved.id ? saved : r)) : [saved, ...prev];
+        return [...list].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+      });
+      setRoteiroEditorOpen(false);
+      setExpandedRoteiroId(saved.id);
+    } catch (err) {
+      setRoteiroSaveError(err instanceof Error ? err.message : 'Erro ao salvar o roteiro.');
+    } finally {
+      setRoteiroSaving(false);
+    }
+  }
+
+  async function confirmDeleteRoteiro() {
+    if (!roteiroDeleteTarget) return;
+    setRoteiroDeleting(true);
+    try {
+      const res = await fetch('/api/roteiros', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({ id: roteiroDeleteTarget.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível excluir o roteiro.');
+      setRoteiros((prev) => prev.filter((r) => r.id !== roteiroDeleteTarget.id));
+      setRoteiroDeleteTarget(null);
+    } catch (err) {
+      setRoteirosError(err instanceof Error ? err.message : 'Erro ao excluir o roteiro.');
+      setRoteiroDeleteTarget(null);
+    } finally {
+      setRoteiroDeleting(false);
+    }
+  }
+
+  function copyRoteiro(r: RoteiroRow) {
+    const text = [r.titulo, r.conteudo].filter(Boolean).join('\n\n');
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setCopiedRoteiroId(r.id);
+    window.setTimeout(() => setCopiedRoteiroId((cur) => (cur === r.id ? null : cur)), 2000);
+  }
+
+  const filteredRoteiros = useMemo(() => {
+    const q = roteiroSearch.trim().toLowerCase();
+    return roteiros.filter((r) => {
+      if (roteiroStatusFilter !== 'todos' && r.status !== roteiroStatusFilter) return false;
+      if (q && !(r.titulo || '').toLowerCase().includes(q) && !(r.categoria || '').toLowerCase().includes(q) && !(r.conteudo || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [roteiros, roteiroSearch, roteiroStatusFilter]);
+
   if (!authed) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5">
@@ -423,7 +591,38 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1600px] px-5 py-8 lg:px-10">
+    <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-5 py-8 lg:flex-row lg:px-10">
+      <aside className="shrink-0 lg:w-60">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-3 lg:sticky lg:top-8">
+          <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wide text-neutral-500">Maria Ribeiro</p>
+          <nav className="flex gap-2 lg:flex-col" aria-label="Áreas do dashboard">
+            <button
+              type="button"
+              onClick={() => openView('funil')}
+              aria-pressed={view === 'funil'}
+              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'funil' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+            >
+              Dashboard
+              <span className={`block text-xs font-semibold ${view === 'funil' ? 'text-white/80' : 'text-neutral-500'}`}>Funil e leads</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openView('roteiros')}
+              aria-pressed={view === 'roteiros'}
+              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'roteiros' ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+            >
+              Roteiros
+              <span className={`block text-xs font-semibold ${view === 'roteiros' ? 'text-white/80' : 'text-neutral-500'}`}>
+                Vídeos da Maria{roteirosLoaded ? ` · ${roteiros.length}` : ''}
+              </span>
+            </button>
+          </nav>
+        </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+      {view === 'funil' && (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">Dashboard — Maria Ribeiro</h1>
@@ -867,6 +1066,181 @@ export default function Dashboard() {
           </table>
         </div>
       </section>
+      </>
+      )}
+
+      {view === 'roteiros' && (
+      <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-neutral-900">Roteiros — Maria Ribeiro</h1>
+          <p className="text-sm text-neutral-500">Roteiros de vídeo da Maria, organizados por status.</p>
+        </div>
+        <button type="button" onClick={openNewRoteiro} className="rounded-full bg-[#B4155A] px-5 py-2.5 font-semibold text-white">
+          Novo roteiro
+        </button>
+      </div>
+
+      {roteirosError && (
+        <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200">{roteirosError}</p>
+      )}
+
+      <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          {(['todos', 'ideia', 'pronto', 'gravado', 'postado'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => setRoteiroStatusFilter(f)}
+              aria-pressed={roteiroStatusFilter === f}
+              className={`rounded-full px-4 py-2 text-sm font-semibold ${roteiroStatusFilter === f ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700'}`}
+            >
+              {f === 'todos' ? `Todos (${roteiros.length})` : `${roteiroStatusLabel(f)} (${roteiros.filter((r) => r.status === f).length})`}
+            </button>
+          ))}
+          <input
+            value={roteiroSearch}
+            onChange={(e) => setRoteiroSearch(e.target.value)}
+            placeholder="Buscar roteiro…"
+            className="ml-auto min-w-56 flex-1 rounded-full border border-neutral-300 px-4 py-2 text-sm outline-none focus:border-[#B4155A] sm:flex-none"
+          />
+        </div>
+
+        <div className="mt-5 space-y-3">
+          {roteirosLoading && <p className="py-6 text-center text-sm text-neutral-500">Carregando roteiros…</p>}
+          {!roteirosLoading && filteredRoteiros.length === 0 && (
+            <div className="py-8 text-center">
+              <p className="text-sm font-semibold text-neutral-700">
+                {roteiros.length === 0 ? 'Nenhum roteiro ainda.' : 'Nenhum roteiro neste filtro.'}
+              </p>
+              <p className="mt-1 text-sm text-neutral-500">
+                {roteiros.length === 0 ? 'Clique em Novo roteiro para guardar o primeiro roteiro da Maria aqui.' : 'Tente outro status ou outra busca.'}
+              </p>
+            </div>
+          )}
+          {filteredRoteiros.map((r) => {
+            const expanded = expandedRoteiroId === r.id;
+            return (
+              <article key={r.id} className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedRoteiroId(expanded ? null : r.id)}
+                    className="min-w-0 flex-1 text-left"
+                    aria-expanded={expanded}
+                  >
+                    <h3 className="text-base font-bold text-neutral-900">{r.titulo}</h3>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+                      <span className={`rounded-full px-2 py-0.5 font-bold ${roteiroStatusClasses(r.status)}`}>{roteiroStatusLabel(r.status)}</span>
+                      {r.categoria && <span className="rounded-full bg-white px-2 py-0.5 font-semibold ring-1 ring-neutral-200">{r.categoria}</span>}
+                      <span>{new Date(r.updated_at || r.created_at).toLocaleDateString('pt-BR')}</span>
+                    </p>
+                    {!expanded && r.conteudo && (
+                      <p className="mt-2 line-clamp-2 text-sm text-neutral-600">{r.conteudo}</p>
+                    )}
+                  </button>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button type="button" onClick={() => copyRoteiro(r)} className="rounded-full bg-[#57A4A0] px-3 py-1.5 text-xs font-bold text-white">
+                      {copiedRoteiroId === r.id ? 'Copiado' : 'Copiar'}
+                    </button>
+                    <button type="button" onClick={() => openEditRoteiro(r)} className="rounded-full border border-neutral-300 bg-white px-3 py-1.5 text-xs font-bold text-neutral-700">
+                      Editar
+                    </button>
+                    <button type="button" onClick={() => setRoteiroDeleteTarget(r)} className="rounded-full border border-red-200 bg-white px-3 py-1.5 text-xs font-bold text-red-600">
+                      Excluir
+                    </button>
+                  </div>
+                </div>
+                {expanded && (
+                  <div className="mt-4 whitespace-pre-wrap rounded-xl bg-white p-4 text-sm leading-relaxed text-neutral-800 ring-1 ring-neutral-200">
+                    {r.conteudo || 'Sem texto ainda. Clique em Editar para escrever o roteiro.'}
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+      </>
+      )}
+      </div>
+
+      {roteiroEditorOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6" onClick={() => setRoteiroEditorOpen(false)}>
+          <div className="max-h-full w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={editingRoteiroId ? 'Editar roteiro' : 'Novo roteiro'}>
+            <h3 className="text-lg font-bold text-neutral-900">{editingRoteiroId ? 'Editar roteiro' : 'Novo roteiro'}</h3>
+            <label htmlFor="roteiro-titulo" className="mt-4 block text-sm font-semibold text-neutral-900">Título</label>
+            <input
+              id="roteiro-titulo"
+              value={roteiroTitulo}
+              onChange={(e) => setRoteiroTitulo(e.target.value)}
+              placeholder="Ex.: 3 erros que travam o emagrecimento"
+              autoFocus
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+            />
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="roteiro-categoria" className="block text-sm font-semibold text-neutral-900">Categoria / tema</label>
+                <input
+                  id="roteiro-categoria"
+                  value={roteiroCategoria}
+                  onChange={(e) => setRoteiroCategoria(e.target.value)}
+                  placeholder="Ex.: Emagrecimento, Intestino…"
+                  className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+                />
+              </div>
+              <div>
+                <label htmlFor="roteiro-status" className="block text-sm font-semibold text-neutral-900">Status</label>
+                <select
+                  id="roteiro-status"
+                  value={roteiroStatus}
+                  onChange={(e) => setRoteiroStatus(e.target.value as RoteiroStatus)}
+                  className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+                >
+                  {ROTEIRO_STATUS.map((s) => (
+                    <option key={s.id} value={s.id}>{s.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <label htmlFor="roteiro-conteudo" className="mt-4 block text-sm font-semibold text-neutral-900">Roteiro</label>
+            <textarea
+              id="roteiro-conteudo"
+              value={roteiroConteudo}
+              onChange={(e) => setRoteiroConteudo(e.target.value)}
+              placeholder="Cole ou escreva o roteiro completo aqui: gancho, desenvolvimento e chamada final."
+              rows={14}
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#B4155A]"
+            />
+            {roteiroSaveError && <p className="mt-2 text-sm text-red-600">{roteiroSaveError}</p>}
+            <div className="mt-5 flex gap-3">
+              <button type="button" onClick={() => setRoteiroEditorOpen(false)} className="flex-1 rounded-full border border-neutral-300 py-2.5 font-semibold text-neutral-700">
+                Cancelar
+              </button>
+              <button type="button" onClick={saveRoteiro} disabled={roteiroSaving} className="flex-1 rounded-full bg-[#B4155A] py-2.5 font-bold text-white disabled:opacity-40">
+                {roteiroSaving ? 'Salvando…' : 'Salvar roteiro'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {roteiroDeleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => setRoteiroDeleteTarget(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Excluir roteiro">
+            <h3 className="text-lg font-bold text-neutral-900">Excluir roteiro?</h3>
+            <p className="mt-2 text-sm text-neutral-700">“{roteiroDeleteTarget.titulo}” vai ser apagado do dashboard. Não dá para desfazer.</p>
+            <div className="mt-5 flex gap-3">
+              <button type="button" onClick={() => setRoteiroDeleteTarget(null)} className="flex-1 rounded-full border border-neutral-300 py-2.5 font-semibold text-neutral-700">
+                Cancelar
+              </button>
+              <button type="button" onClick={confirmDeleteRoteiro} disabled={roteiroDeleting} className="flex-1 rounded-full bg-red-600 py-2.5 font-bold text-white disabled:opacity-40">
+                {roteiroDeleting ? 'Excluindo…' : 'Excluir roteiro'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => { setDeleteTarget(null); setDeleteText(''); }}>
