@@ -598,6 +598,24 @@ export default function Dashboard() {
     return map;
   }, [funnel]);
 
+  // Leitura do funil sem o número de visitas, que está inflado por testes:
+  // maior queda do nome em diante e quantos completam depois do WhatsApp.
+  const leituraFunil = useMemo(() => {
+    let maiorQueda: { de: string; para: string; perda: number } | null = null;
+    for (let i = 2; i < funnel.length; i++) {
+      const perda = funnel[i - 1].value - funnel[i].value;
+      if (perda > 0 && (!maiorQueda || perda > maiorQueda.perda)) {
+        maiorQueda = { de: funnel[i - 1].label, para: funnel[i].label, perda };
+      }
+    }
+    return {
+      maiorQueda,
+      whatsapp: funnelById.get('whatsapp')?.value ?? 0,
+      completaram: funnelById.get('investir')?.value ?? 0,
+      clicaram: funnelById.get('whatsapp_click')?.value ?? 0,
+    };
+  }, [funnel, funnelById]);
+
   const stageLeads = useMemo(() => leads.filter((l) => stageMatches(l, stageFilter)), [leads, stageFilter]);
 
   const panelLeads = useMemo(() => {
@@ -1034,232 +1052,29 @@ export default function Dashboard() {
               })}
             </div>
             <p className="mt-4 border-t border-neutral-100 pt-3 text-sm text-neutral-600">
-              De cada 100 visitas, <span className="font-bold text-neutral-900">{funnelById.get('whatsapp')?.pct ?? 0} deixam o WhatsApp</span> e{' '}
-              <span className="font-bold text-neutral-900">{funnelById.get('investir')?.pct ?? 0} completam o formulário</span>.
-              Clique num cartão para ver quem parou ali.
+              Clique num cartão para filtrar a lista de leads abaixo por essa etapa.
             </p>
           </div>
 
-          <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#57A4A0]">Etapa selecionada</p>
-                <h3 className="mt-1 text-base font-bold text-neutral-900">
-                  {stageFilter === 'todas' ? 'Todas as etapas' : STAGE_FILTER_LABELS[stageFilter]}
-                </h3>
-                <p className="mt-1 text-sm text-neutral-600">
-                  {stageFilter === 'todas'
-                    ? `${stageLeads.length} ${stageLeads.length === 1 ? 'lead' : 'leads'} no total. Clique numa etapa do funil para ver só quem parou ali.`
-                    : `${selectedFunnel?.value ?? 0} ${(selectedFunnel?.value ?? 0) === 1 ? 'pessoa chegou' : 'pessoas chegaram'} aqui · ${selectedFunnel?.pct ?? 0}% das visitas. ${selectedStage?.hint ?? ''}`}
-                </p>
-                {(stageFilter === 'whatsapp' || stageFilter === 'whatsapp_click') && (
-                  <p className="mt-2 text-sm font-semibold text-green-700">Aqui já dá para entrar em contato com esse lead.</p>
-                )}
-              </div>
-              <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-neutral-900 ring-1 ring-neutral-200">
-                {panelLeads.length} {panelLeads.length === 1 ? 'lead' : 'leads'}
-              </span>
-            </div>
-
-            {stageLeads.length > 3 && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                <input
-                  value={panelSearch}
-                  onChange={(e) => {
-                    setPanelSearch(e.target.value);
-                    setPanelPage(1);
-                  }}
-                  placeholder="Buscar por nome ou telefone…"
-                  className="min-w-40 flex-1 rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm outline-none focus:border-[#57A4A0]"
-                />
-                <select
-                  value={panelSort}
-                  onChange={(e) => {
-                    setPanelSort(e.target.value as 'recentes' | 'antigos' | 'nome');
-                    setPanelPage(1);
-                  }}
-                  className="rounded-full border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#57A4A0]"
-                  aria-label="Ordenar leads"
-                >
-                  <option value="recentes">Mais recentes</option>
-                  <option value="antigos">Mais antigos</option>
-                  <option value="nome">Nome A–Z</option>
-                </select>
-              </div>
+          <div className="h-fit rounded-2xl border border-neutral-200 bg-neutral-50 p-5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#57A4A0]">Leitura do funil</p>
+            <p className="mt-2 text-base leading-relaxed text-neutral-800">
+              De quem deixa o WhatsApp,{' '}
+              <span className="font-bold text-neutral-900">{leituraFunil.completaram} de {leituraFunil.whatsapp} completam</span> o
+              formulário, e <span className="font-bold text-neutral-900">{leituraFunil.clicaram} clicam</span> para falar com a Nutri.
+            </p>
+            {leituraFunil.maiorQueda && (
+              <p className="mt-3 text-sm leading-relaxed text-neutral-600">
+                A maior queda depois do nome é de <span className="font-semibold text-neutral-900">{leituraFunil.maiorQueda.de}</span> para{' '}
+                <span className="font-semibold text-neutral-900">{leituraFunil.maiorQueda.para}</span>, com {leituraFunil.maiorQueda.perda}{' '}
+                {leituraFunil.maiorQueda.perda === 1 ? 'pessoa saindo' : 'pessoas saindo'} no caminho.
+              </p>
             )}
-
-            <div className="mt-3 space-y-2">
-              {panelVisible.length === 0 && (
-                <p className="rounded-xl bg-white px-3 py-4 text-center text-sm text-neutral-500 ring-1 ring-neutral-200">
-                  Ninguém com nome e telefone parou aqui. Quem saiu nesta parte nem deixou contato.
-                </p>
-              )}
-              {panelVisible.map((l) => {
-                const expanded = expandedId === l.session_id;
-                const msg = messages[l.session_id] ?? defaultMessage(l);
-                const missing: string[] = [];
-                if (l.status === 'parcial') {
-                  if (!(l.objetivos || []).length) missing.push('Objetivos');
-                  if (!(l.desafios || []).length) missing.push('Desafios');
-                  if (!l.disposta_investir) missing.push('Sim ou Não');
-                }
-                return (
-                  <div key={l.session_id} className="rounded-xl bg-white ring-1 ring-neutral-200">
-                    <button
-                      type="button"
-                      onClick={() => setExpandedId(expanded ? null : l.session_id)}
-                      aria-expanded={expanded}
-                      className="flex w-full items-center gap-3 px-3 py-3 text-left"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#57A4A0]/15 text-sm font-bold text-[#1E7A6E]">
-                        {(l.nome || '?').trim().charAt(0).toUpperCase() || '?'}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold text-neutral-900">{l.nome || '—'}</span>
-                        <span className="block text-xs text-neutral-500">{l.whatsapp || '—'}</span>
-                      </span>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-1 text-xs font-bold ${
-                          l.status === 'completo' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {l.status === 'completo' ? 'Completo' : 'Parcial'}
-                      </span>
-                      <span className="hidden shrink-0 text-xs text-neutral-500 sm:block">
-                        {l.created_at ? new Date(l.created_at).toLocaleDateString('pt-BR') : '—'}
-                      </span>
-                      <span className="shrink-0 text-neutral-500">{expanded ? '▲' : '▼'}</span>
-                    </button>
-                    {expanded && (
-                      <div className="border-t border-neutral-100 px-3 py-3">
-                        <h4 className="text-sm font-bold text-neutral-900">Respostas do formulário</h4>
-                        <div className="mt-2 space-y-1 text-sm text-neutral-700">
-                          <p>
-                            <span className="font-semibold">Objetivos:</span> {(l.objetivos || []).length ? l.objetivos.join(', ') : 'Ainda não respondeu'}
-                          </p>
-                          <p>
-                            <span className="font-semibold">Desafios:</span> {(l.desafios || []).length ? l.desafios.join(', ') : 'Ainda não respondeu'}
-                          </p>
-                          <p>
-                            <span className="font-semibold">Disposta a investir:</span>{' '}
-                            {l.disposta_investir ? l.disposta_investir : 'Ainda não respondeu'}
-                          </p>
-                          {missing.length > 0 && (
-                            <p className="rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-semibold text-amber-800">
-                              Ainda falta responder: {missing.join(', ')}. Descubra isso na conversa.
-                            </p>
-                          )}
-                        </div>
-                        <div className="mt-3 rounded-xl bg-neutral-50 px-3 py-2.5 ring-1 ring-neutral-200">
-                          {l.sale_status === 'vendido' ? (
-                            <div>
-                              <p className="text-sm font-bold text-green-800">
-                                Venda fechada: {brl(l.sale_value)} · {l.sale_plan === 'trimestral' ? 'Trimestral' : l.sale_plan === 'semestral' ? 'Semestral' : l.sale_plan === 'anual' ? 'Anual' : 'Avulso'}
-                                {l.sold_at ? ` · ${new Date(l.sold_at).toLocaleDateString('pt-BR')}` : ''}
-                              </p>
-                              <p className="mt-1 text-xs text-neutral-600">
-                                {l.sale_capi_sent ? 'Purchase enviado para o Meta.' : 'Venda marcada, mas a Meta ainda não recebeu — reenvie abaixo.'}
-                              </p>
-                              {!l.sale_capi_sent && (
-                                <button
-                                  type="button"
-                                  onClick={() => resendSale(l)}
-                                  disabled={resendingId === l.session_id}
-                                  className="mt-2 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-800 disabled:opacity-50"
-                                >
-                                  {resendingId === l.session_id ? 'Reenviando…' : 'Reenviar p/ Meta'}
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => openSale(l)}
-                              className="rounded-full bg-[#57A4A0] px-4 py-2 text-sm font-bold text-white"
-                            >
-                              Venda fechada
-                            </button>
-                          )}
-                        </div>
-                        <h4 className="mt-4 text-sm font-bold text-neutral-900">Mensagem pronta de abordagem</h4>
-                        <p className="mt-1 text-xs text-neutral-500">Edite como quiser. O texto vai sem nenhum emoji, para chegar certinho no WhatsApp.</p>
-                        <textarea
-                          value={msg}
-                          onChange={(e) => setMessages((prev) => ({ ...prev, [l.session_id]: e.target.value }))}
-                          rows={4}
-                          className="mt-2 w-full rounded-xl border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-[#57A4A0]"
-                        />
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {l.whatsapp ? (
-                            <a
-                              href={waLinkWithMessage(l.whatsapp, msg)}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="rounded-full bg-[#50BF41] px-4 py-2 text-sm font-bold text-white"
-                            >
-                              Chamar no WhatsApp
-                            </a>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => copyMessage(l)}
-                            className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-semibold text-neutral-700"
-                          >
-                            {copiedId === l.session_id ? 'Copiado' : 'Copiar mensagem'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {panelTotalPages > 1 && (
-              <div className="mt-3 flex items-center justify-between text-sm">
-                <button
-                  type="button"
-                  disabled={panelPageSafe <= 1}
-                  onClick={() => setPanelPage(panelPageSafe - 1)}
-                  className="rounded-full border border-neutral-300 px-3 py-1.5 font-semibold text-neutral-700 disabled:opacity-40"
-                >
-                  Anterior
-                </button>
-                <span className="text-neutral-500">
-                  Página {panelPageSafe} de {panelTotalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={panelPageSafe >= panelTotalPages}
-                  onClick={() => setPanelPage(panelPageSafe + 1)}
-                  className="rounded-full border border-neutral-300 px-3 py-1.5 font-semibold text-neutral-700 disabled:opacity-40"
-                >
-                  Próxima
-                </button>
-              </div>
-            )}
-
-            {(stageFilter === 'whatsapp' || stageFilter === 'whatsapp_click') && (
-              <div className="mt-4 border-t border-neutral-200 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowPlaybook((v) => !v)}
-                  aria-expanded={showPlaybook}
-                  className="w-full rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700"
-                >
-                  {showPlaybook ? 'Esconder roteiro da conversa' : 'Ver roteiro da conversa'}
-                </button>
-                {showPlaybook && (
-                  <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700">
-                    {PLAYBOOK.map((step) => (
-                      <li key={step.title}>
-                        <span className="font-semibold text-neutral-900">{step.title}.</span> {step.text}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            )}
+            <p className="mt-3 border-t border-neutral-200 pt-3 text-sm text-neutral-600">
+              {stageFilter === 'todas'
+                ? 'A lista abaixo mostra todos os leads. Clique numa etapa do funil para ver só quem parou ali.'
+                : `A lista abaixo está filtrada pela etapa ${STAGE_FILTER_LABELS[stageFilter]}. Clique no cartão de novo ou no selo do filtro para ver todos.`}
+            </p>
           </div>
         </div>
       </section>
@@ -1447,6 +1262,26 @@ export default function Dashboard() {
                       </svg>
                     </button>
                   </div>
+                </div>
+
+                <div className="mt-4 border-t border-neutral-200 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowPlaybook((v) => !v)}
+                    aria-expanded={showPlaybook}
+                    className="w-full rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700"
+                  >
+                    {showPlaybook ? 'Esconder roteiro da conversa' : 'Ver roteiro da conversa'}
+                  </button>
+                  {showPlaybook && (
+                    <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-neutral-700">
+                      {PLAYBOOK.map((step) => (
+                        <li key={step.title}>
+                          <span className="font-semibold text-neutral-900">{step.title}.</span> {step.text}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                 </div>
               </>
             ) : (
