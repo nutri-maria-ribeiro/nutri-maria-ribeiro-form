@@ -1166,7 +1166,7 @@ export default function Dashboard() {
       </div>
 
       {roteiroEditorOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6" onClick={() => setRoteiroEditorOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
           <div className="max-h-full w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={editingRoteiroId ? 'Editar roteiro' : 'Novo roteiro'}>
             <h3 className="text-lg font-bold text-neutral-900">{editingRoteiroId ? 'Editar roteiro' : 'Novo roteiro'}</h3>
             <label htmlFor="roteiro-titulo" className="mt-4 block text-sm font-semibold text-neutral-900">Título</label>
