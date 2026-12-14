@@ -312,6 +312,8 @@ export default function Dashboard() {
   const [expandedRecoveryId, setExpandedRecoveryId] = useState<string | null>(null);
   const [recoveryMessages, setRecoveryMessages] = useState<Record<string, string>>({});
   const [recoveryError, setRecoveryError] = useState('');
+  const [recoveryNotice, setRecoveryNotice] = useState('');
+  const [copiedRecoveryId, setCopiedRecoveryId] = useState<string | null>(null);
   const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
   const [roteiros, setRoteiros] = useState<RoteiroRow[]>([]);
   const [roteirosLoaded, setRoteirosLoaded] = useState(false);
@@ -804,6 +806,9 @@ export default function Dashboard() {
             : x,
         ),
       );
+      const label = RECOVERY_STATUS_LABELS[status]?.label || status;
+      setRecoveryNotice(`${firstName(l.nome) || 'Lead'} marcado como ${label}.`);
+      window.setTimeout(() => setRecoveryNotice(''), 3500);
     } catch (err) {
       setRecoveryError(err instanceof Error ? err.message : 'Erro ao registrar o contato.');
     } finally {
@@ -828,28 +833,28 @@ export default function Dashboard() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-5 py-8 lg:flex-row lg:px-10">
-      <aside className="shrink-0 lg:w-60">
-        <div className="rounded-2xl border border-neutral-200 bg-white p-3 lg:sticky lg:top-8">
-          <p className="px-2 pb-2 text-xs font-bold uppercase tracking-wide text-neutral-500">Maria Ribeiro</p>
+    <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-5 pb-32 pt-8 lg:flex-row lg:px-10 lg:pb-8">
+      <aside className="fixed inset-x-0 bottom-0 z-40 shrink-0 px-3 pb-3 lg:static lg:w-60 lg:px-0 lg:pb-0">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-2 shadow-lg lg:sticky lg:top-8 lg:p-3 lg:shadow-none">
+          <p className="hidden px-2 pb-2 text-xs font-bold uppercase tracking-wide text-neutral-500 lg:block">Maria Ribeiro</p>
           <nav className="flex gap-2 lg:flex-col" aria-label="Áreas do dashboard">
             <button
               type="button"
               onClick={() => openView('funil')}
               aria-pressed={view === 'funil'}
-              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'funil' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'funil' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
             >
               Dashboard
-              <span className={`block text-xs font-semibold ${view === 'funil' ? 'text-white/80' : 'text-neutral-500'}`}>Funil e leads</span>
+              <span className={`hidden text-xs font-semibold lg:block ${view === 'funil' ? 'text-white/80' : 'text-neutral-500'}`}>Funil e leads</span>
             </button>
             <button
               type="button"
               onClick={() => openView('recuperacao')}
               aria-pressed={view === 'recuperacao'}
-              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'recuperacao' ? 'bg-[#E8833A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'recuperacao' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
             >
               Recuperação
-              <span className={`block text-xs font-semibold ${view === 'recuperacao' ? 'text-white/80' : 'text-neutral-500'}`}>
+              <span className={`hidden text-xs font-semibold lg:block ${view === 'recuperacao' ? 'text-white/80' : 'text-neutral-500'}`}>
                 Parou no meio{recoverySummary.pendentes ? ` · ${recoverySummary.pendentes} pendente${recoverySummary.pendentes > 1 ? 's' : ''}` : ''}
               </span>
             </button>
@@ -857,10 +862,10 @@ export default function Dashboard() {
               type="button"
               onClick={() => openView('roteiros')}
               aria-pressed={view === 'roteiros'}
-              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'roteiros' ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'roteiros' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
             >
               Roteiros
-              <span className={`block text-xs font-semibold ${view === 'roteiros' ? 'text-white/80' : 'text-neutral-500'}`}>
+              <span className={`hidden text-xs font-semibold lg:block ${view === 'roteiros' ? 'text-white/80' : 'text-neutral-500'}`}>
                 Vídeos da Maria{roteirosLoaded ? ` · ${roteiros.length}` : ''}
               </span>
             </button>
@@ -885,21 +890,31 @@ export default function Dashboard() {
         <p className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 ring-1 ring-green-200">{saleNotice}</p>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
+      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          ['Sim (prontos p/ investir)', kpis.sim, 'Quem completou dizendo Sim'],
+          ['Parciais p/ recuperar', kpis.parciais, 'Pararam no meio, aba Recuperação'],
+          ['Vendas fechadas', kpis.vendas, `Faturamento ${brl(kpis.faturamento)}`],
+        ].map(([label, value, hint]) => (
+          <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white p-5">
+            <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">{label}</p>
+            <p className="mt-1 text-4xl font-bold text-neutral-900">{value}</p>
+            <p className="mt-1 text-xs font-semibold text-neutral-500">{hint}</p>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
           ['Visitas', kpis.visitas],
           ['Iniciados', kpis.iniciados],
           ['Completos', kpis.completos],
-          ['Sim (prontos)', kpis.sim],
           ['Não', kpis.nao],
-          ['Parciais p/ recuperar', kpis.parciais],
           ['Clicou no WhatsApp', kpis.whatsappClicks],
-          ['Vendas fechadas', kpis.vendas],
           ['Faturamento', brl(kpis.faturamento)],
         ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</p>
-            <p className="mt-1 text-3xl font-bold text-neutral-900">{value}</p>
+          <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white px-4 py-3">
+            <p className="text-[11px] font-bold uppercase tracking-wide text-neutral-500">{label}</p>
+            <p className="mt-0.5 text-xl font-bold text-neutral-900">{value}</p>
           </div>
         ))}
       </div>
@@ -959,7 +974,7 @@ export default function Dashboard() {
                 );
               })}
             </div>
-            <p className="mt-3 text-center text-xs text-neutral-400">As larguras são só para enxergar bem. Os números são os reais.</p>
+            <p className="mt-3 text-center text-xs text-neutral-500">As larguras são só para enxergar bem. Os números são os reais.</p>
           </div>
 
           <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
@@ -1050,7 +1065,7 @@ export default function Dashboard() {
                       <span className="hidden shrink-0 text-xs text-neutral-500 sm:block">
                         {l.created_at ? new Date(l.created_at).toLocaleDateString('pt-BR') : '—'}
                       </span>
-                      <span className="shrink-0 text-neutral-400">{expanded ? '▲' : '▼'}</span>
+                      <span className="shrink-0 text-neutral-500">{expanded ? '▲' : '▼'}</span>
                     </button>
                     {expanded && (
                       <div className="border-t border-neutral-100 px-3 py-3">
@@ -1097,7 +1112,7 @@ export default function Dashboard() {
                             <button
                               type="button"
                               onClick={() => openSale(l)}
-                              className="rounded-full bg-[#B4155A] px-4 py-2 text-sm font-bold text-white"
+                              className="rounded-full bg-[#57A4A0] px-4 py-2 text-sm font-bold text-white"
                             >
                               Venda fechada
                             </button>
@@ -1189,52 +1204,41 @@ export default function Dashboard() {
       <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
         <div className="flex flex-wrap items-center gap-2">
           {(['todos', 'parciais', 'sim', 'nao'] as Filter[]).map((f) => (
-            <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === f ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
+            <button key={f} onClick={() => setFilter(f)} className={`rounded-full px-4 py-2 text-sm font-semibold ${filter === f ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
               {f === 'todos' ? 'Todos' : f === 'parciais' ? 'Parciais' : f === 'sim' ? 'Sim (prontos)' : 'Não'}
             </button>
           ))}
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nome ou telefone…" className="ml-auto min-w-56 flex-1 rounded-full border border-neutral-300 px-4 py-2 text-sm outline-none focus:border-[#57A4A0] sm:flex-none" />
         </div>
 
-        <div className="mt-5 border-t border-neutral-100 pt-4">
-          <h3 className="text-sm font-bold text-neutral-900">Ver por etapa</h3>
-          <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-            As etapas antes do WhatsApp ainda não geram um lead com nome e telefone, porque o lead só é salvo a partir do WhatsApp. Por isso a lista pode estar vazia em Introdução e Nome, mas o funil acima mostra quantas sessões pararam em cada etapa.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {(
-              [
-                ['todas', 'Todas'],
-                ['intro', 'Parou na Introdução'],
-                ['nome', 'Parou no Nome'],
-                ['whatsapp', 'Parou no WhatsApp'],
-                ['objetivos', 'Parou em Objetivos'],
-                ['desafios', 'Parou em Desafios'],
-                ['investir', 'Parou em Investir'],
-                ['completo', 'Completou'],
-                ['whatsapp_click', 'Clicou no WhatsApp'],
-              ] as [StageFilter, string][]
-            ).map(([id, label]) => (
-              <button key={id} onClick={() => selectStage(id)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${stageFilter === id ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}>
-                {label} ({stageCounts[id]})
-              </button>
-            ))}
+        {stageFilter !== 'todas' && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-4">
+            <span className="text-sm font-semibold text-neutral-700">Filtrando pela etapa do funil:</span>
+            <button
+              type="button"
+              onClick={() => selectStage('todas')}
+              className="rounded-full bg-[#57A4A0] px-3 py-1.5 text-xs font-bold text-white"
+              title="Limpar filtro de etapa"
+            >
+              {STAGE_FILTER_LABELS[stageFilter]} ({stageCounts[stageFilter]}) ×
+            </button>
+            <span className="text-xs text-neutral-500">Clique em outra etapa do funil para trocar, ou no × para ver todos.</span>
           </div>
-        </div>
+        )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="w-full text-left text-sm lg:min-w-[900px]">
             <thead>
               <tr className="border-b text-xs uppercase text-neutral-500">
                 <th className="py-2 pr-3">Nome</th>
                 <th className="py-2 pr-3">Telefone</th>
-                <th className="py-2 pr-3">Última etapa</th>
+                <th className="hidden py-2 pr-3 sm:table-cell">Última etapa</th>
                 <th className="py-2 pr-3">Status</th>
                 <th className="py-2 pr-3">Sim/Não</th>
                 <th className="py-2 pr-3">Venda</th>
-                <th className="py-2 pr-3">Origem</th>
-                <th className="py-2 pr-3">Respostas</th>
-                <th className="py-2 pr-3">Data</th>
+                <th className="hidden py-2 pr-3 lg:table-cell">Origem</th>
+                <th className="hidden py-2 pr-3 lg:table-cell">Respostas</th>
+                <th className="hidden py-2 pr-3 md:table-cell">Data</th>
                 <th className="py-2">Ação</th>
               </tr>
             </thead>
@@ -1243,7 +1247,7 @@ export default function Dashboard() {
                 <tr key={l.id || l.session_id} className="border-b align-top">
                   <td className="py-3 pr-3 font-semibold text-neutral-900">{l.nome || '—'}</td>
                   <td className="py-3 pr-3">{l.whatsapp || '—'}</td>
-                  <td className="py-3 pr-3">{STEP_LABELS[l.last_step || ''] || l.last_step || '—'}</td>
+                  <td className="hidden py-3 pr-3 sm:table-cell">{STEP_LABELS[l.last_step || ''] || l.last_step || '—'}</td>
                   <td className="py-3 pr-3">
                     <span className={`rounded-full px-2 py-1 text-xs font-bold ${l.status === 'completo' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.status === 'completo' ? 'Completo' : 'Parcial'}</span>
                   </td>
@@ -1255,22 +1259,22 @@ export default function Dashboard() {
                         {!l.sale_capi_sent ? ' · Meta pendente' : ''}
                       </span>
                     ) : (
-                      <button type="button" onClick={() => openSale(l)} className="whitespace-nowrap rounded-full border border-[#B4155A]/40 px-3 py-1.5 text-xs font-bold text-[#B4155A] hover:bg-[#B4155A]/10">
+                      <button type="button" onClick={() => openSale(l)} className="whitespace-nowrap rounded-full border border-[#57A4A0]/40 px-3 py-1.5 text-xs font-bold text-[#57A4A0] hover:bg-[#57A4A0]/10">
                         Venda fechada
                       </button>
                     )}
                   </td>
-                  <td className="py-3 pr-3 text-neutral-600">
+                  <td className="hidden py-3 pr-3 text-neutral-600 lg:table-cell">
                     {[l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') || '—'}
                     {l.utm_content && <div className="mt-1 font-semibold text-neutral-900">Anúncio: {l.utm_content}</div>}
                   </td>
-                  <td className="py-3 pr-3 text-xs text-neutral-600">
+                  <td className="hidden py-3 pr-3 text-xs text-neutral-600 lg:table-cell">
                     {(l.objetivos || []).length ? `Obj: ${(l.objetivos || []).join('; ')}` : ''}
                     {(l.desafios || []).length ? <br /> : null}
                     {(l.desafios || []).length ? `Des: ${(l.desafios || []).join('; ')}` : ''}
                     {!l.objetivos?.length && !l.desafios?.length ? '—' : ''}
                   </td>
-                  <td className="py-3 pr-3 whitespace-nowrap text-neutral-600">{l.created_at ? new Date(l.created_at).toLocaleString('pt-BR') : '—'}</td>
+                  <td className="hidden py-3 pr-3 whitespace-nowrap text-neutral-600 md:table-cell">{l.created_at ? new Date(l.created_at).toLocaleString('pt-BR') : '—'}</td>
                   <td className="py-3">
                     <div className="flex items-center gap-2">
                       {l.whatsapp ? (
@@ -1329,6 +1333,9 @@ export default function Dashboard() {
       {recoveryError && (
         <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200">{recoveryError}</p>
       )}
+      {recoveryNotice && (
+        <p className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800 ring-1 ring-green-200">{recoveryNotice}</p>
+      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
@@ -1356,7 +1363,7 @@ export default function Dashboard() {
             type="button"
             onClick={() => setRecoveryFilter(f)}
             aria-pressed={recoveryFilter === f}
-            className={`rounded-full px-4 py-2 text-sm font-semibold ${recoveryFilter === f ? 'bg-[#E8833A] text-white' : 'bg-white text-neutral-700 ring-1 ring-neutral-200'}`}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${recoveryFilter === f ? 'bg-[#57A4A0] text-white' : 'bg-white text-neutral-700 ring-1 ring-neutral-200'}`}
           >
             {label}
           </button>
@@ -1391,14 +1398,14 @@ export default function Dashboard() {
               const msg = recoveryMessages[l.session_id] ?? recoveryMessage(l);
               const followUpDue = status === 'chamado' && l.recovery_at && Date.now() - new Date(l.recovery_at).getTime() > 24 * 3600000;
               return (
-                <article key={l.session_id} className={`rounded-2xl border bg-neutral-50 ${expanded ? 'border-[#E8833A]/50 p-4' : 'border-neutral-200 px-4 py-3'}`}>
+                <article key={l.session_id} className={`rounded-2xl border bg-neutral-50 ${expanded ? 'border-[#57A4A0]/50 p-4' : 'border-neutral-200 px-4 py-3'}`}>
                   <button
                     type="button"
                     onClick={() => setExpandedRecoveryId(expanded ? null : l.session_id)}
                     className="flex w-full items-center gap-3 text-left"
                     aria-expanded={expanded}
                   >
-                    <span className={`shrink-0 text-neutral-400 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
+                    <span className={`shrink-0 text-neutral-500 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-bold text-neutral-900">{l.nome || 'Sem nome'} <span className="text-sm font-semibold text-neutral-500">{l.whatsapp}</span></span>
                       <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
@@ -1409,7 +1416,7 @@ export default function Dashboard() {
                         {l.utm_content && <span>Anúncio: {l.utm_content}</span>}
                       </span>
                     </span>
-                    <span className="shrink-0 text-xs font-bold text-neutral-400">{expanded ? 'Reduzir' : 'Abordar'}</span>
+                    <span className="shrink-0 text-xs font-bold text-neutral-500">{expanded ? 'Reduzir' : 'Abordar'}</span>
                   </button>
                   {expanded && (
                     <div className="mt-4">
@@ -1425,7 +1432,7 @@ export default function Dashboard() {
                         value={msg}
                         onChange={(e) => setRecoveryMessages((prev) => ({ ...prev, [l.session_id]: e.target.value }))}
                         rows={5}
-                        className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#E8833A]"
+                        className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]"
                       />
                       <div className="mt-3 flex flex-wrap gap-2">
                         <a
@@ -1439,10 +1446,14 @@ export default function Dashboard() {
                         </a>
                         <button
                           type="button"
-                          onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {}); }}
+                          onClick={() => {
+                            if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
+                            setCopiedRecoveryId(l.session_id);
+                            window.setTimeout(() => setCopiedRecoveryId((cur) => (cur === l.session_id ? null : cur)), 2000);
+                          }}
                           className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-700"
                         >
-                          Copiar mensagem
+                          {copiedRecoveryId === l.session_id ? 'Copiado' : 'Copiar mensagem'}
                         </button>
                         {status !== 'respondeu' && (
                           <button type="button" disabled={markingRecoveryId === l.session_id} onClick={() => markRecovery(l, 'respondeu')} className="rounded-full bg-green-100 px-4 py-2 text-sm font-bold text-green-800 disabled:opacity-40">
@@ -1481,7 +1492,7 @@ export default function Dashboard() {
           <h1 className="text-2xl font-bold text-neutral-900">Roteiros — Maria Ribeiro</h1>
           <p className="text-sm text-neutral-500">Roteiros de vídeo da Maria, organizados por status.</p>
         </div>
-        <button type="button" onClick={openNewRoteiro} className="rounded-full bg-[#B4155A] px-5 py-2.5 font-semibold text-white">
+        <button type="button" onClick={openNewRoteiro} className="rounded-full bg-[#57A4A0] px-5 py-2.5 font-semibold text-white">
           Novo roteiro
         </button>
       </div>
@@ -1498,7 +1509,7 @@ export default function Dashboard() {
               type="button"
               onClick={() => setRoteiroStatusFilter(f)}
               aria-pressed={roteiroStatusFilter === f}
-              className={`rounded-full px-4 py-2 text-sm font-semibold ${roteiroStatusFilter === f ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700'}`}
+              className={`rounded-full px-4 py-2 text-sm font-semibold ${roteiroStatusFilter === f ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700'}`}
             >
               {f === 'todos' ? `Todos (${roteiros.length})` : `${roteiroStatusLabel(f)} (${roteiros.filter((r) => r.status === f).length})`}
             </button>
@@ -1507,13 +1518,13 @@ export default function Dashboard() {
             value={roteiroSearch}
             onChange={(e) => setRoteiroSearch(e.target.value)}
             placeholder="Buscar roteiro…"
-            className="ml-auto min-w-56 flex-1 rounded-full border border-neutral-300 px-4 py-2 text-sm outline-none focus:border-[#B4155A] sm:flex-none"
+            className="ml-auto min-w-56 flex-1 rounded-full border border-neutral-300 px-4 py-2 text-sm outline-none focus:border-[#57A4A0] sm:flex-none"
           />
           <select
             value={roteiroSort}
             onChange={(e) => setRoteiroSort(e.target.value as 'recentes' | 'antigos' | 'titulo')}
             aria-label="Ordenar roteiros"
-            className="rounded-full border border-neutral-300 bg-white px-3 py-2 text-sm font-semibold text-neutral-700 outline-none focus:border-[#B4155A]"
+            className="rounded-full border border-neutral-300 bg-white px-3 py-2 text-sm font-semibold text-neutral-700 outline-none focus:border-[#57A4A0]"
           >
             <option value="recentes">Mais recentes</option>
             <option value="antigos">Mais antigos</option>
@@ -1571,7 +1582,7 @@ export default function Dashboard() {
             const expanded = expandedRoteiroId === r.id;
             const speech = roteiroSpeechTime(r.conteudo);
             return (
-              <article key={r.id} className={`rounded-2xl border bg-neutral-50 ${expanded ? 'border-[#B4155A]/40 p-4' : 'border-neutral-200 px-4 py-3'}`}>
+              <article key={r.id} className={`rounded-2xl border bg-neutral-50 ${expanded ? 'border-[#57A4A0]/40 p-4' : 'border-neutral-200 px-4 py-3'}`}>
                 <button
                   type="button"
                   onClick={() => setExpandedRoteiroId(expanded ? null : r.id)}
@@ -1579,7 +1590,7 @@ export default function Dashboard() {
                   aria-expanded={expanded}
                   title={expanded ? 'Clique para reduzir' : 'Clique para expandir'}
                 >
-                  <span className={`shrink-0 text-neutral-400 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
+                  <span className={`shrink-0 text-neutral-500 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-bold text-neutral-900">{r.titulo}</span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
@@ -1592,7 +1603,7 @@ export default function Dashboard() {
                       <span>{new Date(r.updated_at || r.created_at).toLocaleDateString('pt-BR')}</span>
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs font-bold text-neutral-400">{expanded ? 'Reduzir' : 'Expandir'}</span>
+                  <span className="shrink-0 text-xs font-bold text-neutral-500">{expanded ? 'Reduzir' : 'Expandir'}</span>
                 </button>
                 {expanded && (
                   <>
@@ -1601,7 +1612,7 @@ export default function Dashboard() {
                     </div>
                     {r.link && (
                       <p className="mt-3 text-sm">
-                        <a href={r.link} target="_blank" rel="noopener noreferrer" className="font-bold text-[#B4155A] underline">
+                        <a href={r.link} target="_blank" rel="noopener noreferrer" className="font-bold text-[#57A4A0] underline">
                           Ver post publicado
                         </a>
                       </p>
@@ -1642,7 +1653,7 @@ export default function Dashboard() {
               onChange={(e) => setRoteiroTitulo(e.target.value)}
               placeholder="Ex.: 3 erros que travam o emagrecimento"
               autoFocus
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
             />
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
@@ -1652,7 +1663,7 @@ export default function Dashboard() {
                   value={roteiroCategoria}
                   onChange={(e) => setRoteiroCategoria(e.target.value)}
                   placeholder="Ex.: Emagrecimento, Intestino…"
-                  className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+                  className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
                 />
               </div>
               <div>
@@ -1661,7 +1672,7 @@ export default function Dashboard() {
                   id="roteiro-status"
                   value={roteiroStatus}
                   onChange={(e) => setRoteiroStatus(e.target.value as RoteiroStatus)}
-                  className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+                  className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
                 >
                   {ROTEIRO_STATUS.map((s) => (
                     <option key={s.id} value={s.id}>{s.label}</option>
@@ -1675,7 +1686,7 @@ export default function Dashboard() {
               value={roteiroTags}
               onChange={(e) => setRoteiroTags(e.target.value)}
               placeholder="Ex.: Remarketing, Orgânico (separe por vírgula)"
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               {ROTEIRO_QUICK_TAGS.map((tag) => {
@@ -1700,7 +1711,7 @@ export default function Dashboard() {
               onChange={(e) => setRoteiroConteudo(e.target.value)}
               placeholder="Cole ou escreva o roteiro completo aqui: gancho, desenvolvimento e chamada final."
               rows={14}
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#B4155A]"
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]"
             />
             {roteiroSpeechTime(roteiroConteudo) && (
               <p className="mt-1 text-xs font-semibold text-neutral-500">{roteiroSpeechTime(roteiroConteudo)}</p>
@@ -1711,14 +1722,14 @@ export default function Dashboard() {
               value={roteiroLink}
               onChange={(e) => setRoteiroLink(e.target.value)}
               placeholder="Cole aqui o link do Instagram quando postar (opcional)"
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#B4155A]"
+              className="mt-1 w-full rounded-xl border border-neutral-300 px-4 py-2.5 text-sm outline-none focus:border-[#57A4A0]"
             />
             {roteiroSaveError && <p className="mt-2 text-sm text-red-600">{roteiroSaveError}</p>}
             <div className="mt-5 flex gap-3">
               <button type="button" onClick={() => setRoteiroEditorOpen(false)} className="flex-1 rounded-full border border-neutral-300 py-2.5 font-semibold text-neutral-700">
                 Cancelar
               </button>
-              <button type="button" onClick={saveRoteiro} disabled={roteiroSaving} className="flex-1 rounded-full bg-[#B4155A] py-2.5 font-bold text-white disabled:opacity-40">
+              <button type="button" onClick={saveRoteiro} disabled={roteiroSaving} className="flex-1 rounded-full bg-[#57A4A0] py-2.5 font-bold text-white disabled:opacity-40">
                 {roteiroSaving ? 'Salvando…' : 'Salvar roteiro'}
               </button>
             </div>
@@ -1802,10 +1813,10 @@ export default function Dashboard() {
                   type="button"
                   onClick={() => pickSalePlan(p.id)}
                   aria-pressed={salePlan === p.id}
-                  className={`rounded-xl border px-3 py-2.5 text-left text-sm font-bold transition ${salePlan === p.id ? 'border-[#B4155A] bg-[#B4155A]/10 text-[#B4155A]' : 'border-neutral-300 bg-white text-neutral-700 hover:border-[#B4155A]'}`}
+                  className={`rounded-xl border px-3 py-2.5 text-left text-sm font-bold transition ${salePlan === p.id ? 'border-[#57A4A0] bg-[#57A4A0]/10 text-[#57A4A0]' : 'border-neutral-300 bg-white text-neutral-700 hover:border-[#57A4A0]'}`}
                 >
                   {p.label}
-                  <span className="block text-xs font-semibold text-neutral-500">{p.value != null ? brl(p.value) : 'Valor à parte'}</span>
+                  <span className="hidden text-xs font-semibold lg:block text-neutral-500">{p.value != null ? brl(p.value) : 'Valor à parte'}</span>
                 </button>
               ))}
             </div>
