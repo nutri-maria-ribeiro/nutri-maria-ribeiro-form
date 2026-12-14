@@ -921,60 +921,64 @@ export default function Dashboard() {
 
       <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
         <h2 className="text-lg font-bold text-neutral-900">Funil por etapa</h2>
-        <p className="mt-1 text-sm text-neutral-500">Clique numa etapa do funil para ver quem parou ali. A lista de leads ao lado muda na hora.</p>
-        <div className="mt-5 grid gap-6 lg:grid-cols-2">
+        <p className="mt-1 text-sm text-neutral-500">Quantas pessoas chegaram em cada etapa, e onde elas saem. A largura da barra é o número real.</p>
+        <div className="mt-5 grid gap-8 lg:grid-cols-2">
           <div>
-            <div
-              aria-hidden="true"
-              className="mx-auto h-7 w-full max-w-md rounded-[50%] border border-[#2BB673]/40"
-              style={{ background: 'radial-gradient(ellipse at center, #5EEAD4 0%, #2BB673 55%, #1E7A6E 100%)' }}
-            />
-            <div className="mt-1 space-y-1.5">
-              {FUNNEL_STAGES.map((stage) => {
+            <div className="space-y-1">
+              {FUNNEL_STAGES.map((stage, i) => {
                 const data = funnelById.get(stage.id);
                 const value = data?.value ?? 0;
                 const pct = data?.pct ?? 0;
+                const drop = data?.drop ?? 0;
+                const prevValue = i > 0 ? (funnelById.get(FUNNEL_STAGES[i - 1].id)?.value ?? 0) : 0;
+                const dropPct = prevValue > 0 && drop > 0 ? Math.round((drop / prevValue) * 100) : 0;
+                const maxDrop = Math.max(...funnel.map((f) => f.drop), 0);
+                const isBiggestLeak = drop > 0 && drop === maxDrop;
                 const selected = stageFilter === stage.id;
+                const dimmed = stageFilter !== 'todas' && !selected;
                 return (
                   <div key={stage.id}>
-                    <p className="mb-1 text-xs font-semibold text-neutral-700 sm:hidden">
-                      {stage.label} · {value} {value === 1 ? 'pessoa' : 'pessoas'} · {pct}%
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <span className="hidden w-32 shrink-0 text-right text-xs font-medium text-neutral-700 sm:block">{stage.label}</span>
-                      <div className="relative min-w-0 flex-1">
-                        {stage.pulse && (
-                          <span className="absolute -left-1 top-1/2 z-10 flex h-2.5 w-2.5 -translate-y-1/2">
-                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#50BF41] opacity-75" />
-                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#50BF41]" />
+                    {i > 0 && drop > 0 && (
+                      <p className={`py-1 pl-0 text-xs sm:pl-44 ${isBiggestLeak ? 'font-bold text-amber-700' : 'font-medium text-neutral-500'}`}>
+                        −{drop} {drop === 1 ? 'saiu' : 'saíram'} aqui{dropPct ? ` · ${dropPct}% da etapa anterior` : ''}{isBiggestLeak ? ' · maior perda do funil' : ''}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => selectStage(stage.id)}
+                      aria-pressed={selected}
+                      title={`${stage.label}: ${value} pessoas, ${pct}% das visitas. Clique para ver quem parou aqui.`}
+                      className={`block w-full rounded-xl px-2 py-2 text-left transition hover:bg-neutral-50 ${selected ? 'bg-[#57A4A0]/10 ring-1 ring-[#57A4A0]' : ''} ${dimmed ? 'opacity-50' : ''}`}
+                    >
+                      <span className="flex items-baseline gap-3">
+                        <span className="w-36 shrink-0 text-sm font-semibold text-neutral-800 sm:w-44 sm:text-right">
+                          {stage.label}
+                          {stage.id === 'whatsapp' && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">lead capturado</span>}
+                          {stage.id === 'whatsapp_click' && <span className="ml-2 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">mais quente</span>}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block h-7 overflow-hidden rounded-lg bg-neutral-100">
+                            <span
+                              className="block h-full rounded-lg bg-[#57A4A0] transition-all"
+                              style={{ width: `${value > 0 ? Math.max(pct, 3) : 0}%`, opacity: selected ? 1 : 0.85 }}
+                            />
                           </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => selectStage(stage.id)}
-                          aria-pressed={selected}
-                          title={`${stage.label}: ${value} pessoas, ${pct}%`}
-                          className="mx-auto block h-11 text-white transition hover:brightness-110"
-                          style={{
-                            width: `${stage.width}%`,
-                            minWidth: 72,
-                            background: `linear-gradient(180deg, ${stage.color}, ${stage.color}CC)`,
-                            clipPath: 'polygon(0 0, 100% 0, 93% 100%, 7% 100%)',
-                            filter: selected ? 'drop-shadow(0 0 8px rgba(180,21,90,0.55)) brightness(1.08)' : undefined,
-                          }}
-                        >
-                          <span className="text-base font-bold">{pct}%</span>
-                        </button>
-                      </div>
-                      <span className="hidden w-20 shrink-0 text-xs font-bold text-neutral-900 sm:block">
-                        {value} {value === 1 ? 'pessoa' : 'pessoas'}
+                        </span>
+                        <span className="w-24 shrink-0 text-sm">
+                          <span className="font-bold text-neutral-900">{value}</span>{' '}
+                          <span className="font-medium text-neutral-500">{pct}%</span>
+                        </span>
                       </span>
-                    </div>
+                    </button>
                   </div>
                 );
               })}
             </div>
-            <p className="mt-3 text-center text-xs text-neutral-500">As larguras são só para enxergar bem. Os números são os reais.</p>
+            <p className="mt-4 border-t border-neutral-100 pt-3 text-sm text-neutral-600">
+              De cada 100 visitas, <span className="font-bold text-neutral-900">{funnelById.get('whatsapp')?.pct ?? 0} deixam o WhatsApp</span> e{' '}
+              <span className="font-bold text-neutral-900">{funnelById.get('investir')?.pct ?? 0} completam o formulário</span>.
+              Clique numa etapa para ver quem parou ali.
+            </p>
           </div>
 
           <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
