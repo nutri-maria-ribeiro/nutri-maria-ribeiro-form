@@ -244,6 +244,26 @@ const RECOVERY_STATUS_LABELS: Record<string, { label: string; classes: string }>
   sem_resposta: { label: 'Sem resposta', classes: 'bg-amber-100 text-amber-800' },
 };
 
+// Temperatura do lead: o quanto ele avançou e declarou intenção.
+function leadTemperature(l: LeadRow): { score: number; label: string } {
+  let score = 30;
+  if (l.status === 'parcial') {
+    score = l.last_step === 'desafios' || l.last_step === 'investir' ? 65 : l.last_step === 'objetivos' ? 50 : 30;
+  } else if (l.lead_status === 'preparado') {
+    score = l.whatsapp_clicked ? 100 : 85;
+  } else {
+    score = 40;
+  }
+  if (l.sale_status === 'vendido') score = 100;
+  return { score, label: score >= 80 ? 'Quente' : score >= 50 ? 'Morno' : 'Frio' };
+}
+
+function initials(nome: string | null): string {
+  const parts = (nome || '?').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return (parts[0][0] + (parts[1]?.[0] || '')).toUpperCase();
+}
+
 const FUNNEL_STAGES: FunnelStage[] = [
   { id: 'intro', label: 'Abriu o formulário', color: '#34D399', width: 100, pulse: false, hint: 'Quem abriu e saiu aqui nem deixou contato.' },
   { id: 'nome', label: 'Chegou ao nome', color: '#2BB673', width: 88, pulse: false, hint: 'Quem chegou ao nome já mostrou interesse.' },
@@ -359,6 +379,8 @@ export default function Dashboard() {
   const [recoveryNotice, setRecoveryNotice] = useState('');
   const [copiedRecoveryId, setCopiedRecoveryId] = useState<string | null>(null);
   const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
+  const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [roteiros, setRoteiros] = useState<RoteiroRow[]>([]);
   const [roteirosLoaded, setRoteirosLoaded] = useState(false);
   const [roteirosLoading, setRoteirosLoading] = useState(false);
@@ -434,6 +456,8 @@ export default function Dashboard() {
       return true;
     });
   }, [leads, filter, search, stageFilter]);
+
+  const selectedLead = filtered.find((l) => l.session_id === selectedLeadId) || filtered[0] || null;
 
   async function confirmDelete() {
     if (!deleteTarget) return;
@@ -1265,96 +1289,170 @@ export default function Dashboard() {
           </div>
         )}
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-sm lg:min-w-[900px]">
-            <thead>
-              <tr className="border-b text-xs uppercase text-neutral-500">
-                <th className="py-2 pr-3">Nome</th>
-                <th className="py-2 pr-3">Telefone</th>
-                <th className="hidden py-2 pr-3 sm:table-cell">Última etapa</th>
-                <th className="py-2 pr-3">Status</th>
-                <th className="py-2 pr-3">Sim/Não</th>
-                <th className="py-2 pr-3">Venda</th>
-                <th className="hidden py-2 pr-3 lg:table-cell">Origem</th>
-                <th className="hidden py-2 pr-3 lg:table-cell">Respostas</th>
-                <th className="hidden py-2 pr-3 md:table-cell">Data</th>
-                <th className="py-2">Ação</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((l) => (
-                <tr key={l.id || l.session_id} className="border-b align-top">
-                  <td className="py-3 pr-3 font-semibold text-neutral-900">{l.nome || '—'}</td>
-                  <td className="py-3 pr-3">{l.whatsapp || '—'}</td>
-                  <td className="hidden py-3 pr-3 sm:table-cell">{STEP_LABELS[l.last_step || ''] || l.last_step || '—'}</td>
-                  <td className="py-3 pr-3">
-                    <span className={`rounded-full px-2 py-1 text-xs font-bold ${l.status === 'completo' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.status === 'completo' ? 'Completo' : 'Parcial'}</span>
-                  </td>
-                  <td className="py-3 pr-3">{l.lead_status === 'preparado' ? 'Sim' : l.lead_status === 'nao_preparado' ? 'Não' : '—'}</td>
-                  <td className="py-3 pr-3">
-                    {l.sale_status === 'vendido' ? (
-                      <span className="whitespace-nowrap rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800">
-                        {brl(l.sale_value)}
-                        {!l.sale_capi_sent ? ' · Meta pendente' : ''}
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="max-h-[760px] space-y-2 overflow-y-auto pr-1">
+            {filtered.length === 0 && (
+              <p className="py-8 text-center text-sm text-neutral-500">
+                Nenhum lead neste filtro ainda. Os parciais aparecem aqui assim que a pessoa informar nome + WhatsApp.
+              </p>
+            )}
+            {filtered.slice(0, 100).map((l) => {
+              const temp = leadTemperature(l);
+              const selected = selectedLead?.session_id === l.session_id;
+              const isNew = l.created_at ? Date.now() - new Date(l.created_at).getTime() < 24 * 3600000 : false;
+              return (
+                <div
+                  key={l.id || l.session_id}
+                  onClick={() => setSelectedLeadId(l.session_id)}
+                  className={`cursor-pointer rounded-2xl border px-4 py-3 transition hover:shadow-sm ${selected ? 'border-[#57A4A0] bg-[#57A4A0]/5 ring-1 ring-[#57A4A0]' : 'border-neutral-200 bg-white'}`}
+                  role="button"
+                  aria-pressed={selected}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${l.lead_status === 'preparado' ? 'bg-[#B4155A]/10 text-[#B4155A]' : 'bg-[#57A4A0]/10 text-[#2F6F6B]'}`}>
+                      {initials(l.nome)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-base font-bold text-neutral-900">{l.nome || 'Sem nome'}</span>
+                        {isNew && <span className="rounded-full bg-[#B4155A] px-2 py-0.5 text-[11px] font-bold text-white">Novo</span>}
+                        {l.lead_status === 'preparado' && <span className="rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-bold text-green-800">Sim</span>}
+                        {l.lead_status === 'nao_preparado' && <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] font-bold text-neutral-700">Não</span>}
+                        {l.status === 'parcial' && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">Parcial</span>}
+                        {l.sale_status === 'vendido' && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[11px] font-bold text-white">Vendido {brl(l.sale_value)}</span>}
+                      </span>
+                      <span className="mt-0.5 block truncate text-sm text-neutral-500">
+                        {(l.objetivos || []).length ? `Objetivo: ${(l.objetivos || []).join(', ')}` : `Parou em ${STEP_LABELS[l.last_step || ''] || l.last_step || '—'}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block text-xs font-semibold text-neutral-500">{timeAgo(l.created_at)}</span>
+                      <span className="mt-1.5 block h-2 w-20 overflow-hidden rounded-full bg-neutral-100" title={`Temperatura: ${temp.label} (${temp.score})`}>
+                        <span className="block h-full rounded-full" style={{ width: `${temp.score}%`, background: 'linear-gradient(90deg,#57A4A0,#F2C94C,#EB5757)' }} />
+                      </span>
+                      <span className="mt-0.5 block text-[11px] font-bold text-neutral-500">{temp.label}</span>
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            {filtered.length > 100 && (
+              <p className="py-2 text-center text-xs text-neutral-500">Mostrando os 100 primeiros de {filtered.length}. Use a busca ou os filtros para achar os demais.</p>
+            )}
+          </div>
+
+          <aside className="h-fit rounded-2xl border border-neutral-200 bg-neutral-50 p-5 lg:sticky lg:top-8">
+            {selectedLead ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-bold ${selectedLead.lead_status === 'preparado' ? 'bg-[#B4155A]/10 text-[#B4155A]' : 'bg-[#57A4A0]/10 text-[#2F6F6B]'}`}>
+                    {initials(selectedLead.nome)}
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="truncate text-lg font-bold text-neutral-900">{selectedLead.nome || 'Sem nome'}</h3>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (navigator.clipboard && selectedLead.whatsapp) navigator.clipboard.writeText(selectedLead.whatsapp).catch(() => {});
+                        setCopiedPhone(true);
+                        window.setTimeout(() => setCopiedPhone(false), 2000);
+                      }}
+                      className="text-sm font-semibold text-neutral-600 hover:text-neutral-900"
+                      title="Copiar telefone"
+                    >
+                      {selectedLead.whatsapp || '—'} {copiedPhone ? '· copiado' : '· copiar'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-4">
+                  <p className="flex items-center justify-between text-xs font-bold uppercase tracking-wide text-neutral-500">
+                    <span>Temperatura do lead</span>
+                    <span className="text-neutral-800">{leadTemperature(selectedLead).label} · {leadTemperature(selectedLead).score}</span>
+                  </p>
+                  <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-neutral-200">
+                    <div className="h-full rounded-full transition-all" style={{ width: `${leadTemperature(selectedLead).score}%`, background: 'linear-gradient(90deg,#57A4A0,#F2C94C,#EB5757)' }} />
+                  </div>
+                </div>
+
+                <dl className="mt-4 space-y-2 text-sm text-neutral-700">
+                  <div className="flex justify-between gap-3"><dt className="font-semibold text-neutral-500">Status</dt><dd className="font-bold text-neutral-900">{selectedLead.status === 'completo' ? `Completo · ${selectedLead.lead_status === 'preparado' ? 'Sim' : 'Não'}` : `Parcial · parou em ${STEP_LABELS[selectedLead.last_step || ''] || selectedLead.last_step || '—'}`}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="font-semibold text-neutral-500">Chegou</dt><dd className="font-semibold text-neutral-900">{selectedLead.created_at ? new Date(selectedLead.created_at).toLocaleString('pt-BR') : '—'}</dd></div>
+                  {selectedLead.utm_content && <div className="flex justify-between gap-3"><dt className="font-semibold text-neutral-500">Anúncio</dt><dd className="text-right font-semibold text-neutral-900">{selectedLead.utm_content}</dd></div>}
+                </dl>
+
+                {(selectedLead.objetivos || []).length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Objetivos</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {(selectedLead.objetivos || []).map((o) => (
+                        <span key={o} className="rounded-full bg-[#57A4A0]/10 px-2.5 py-1 text-xs font-semibold text-[#2F6F6B]">{o}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {(selectedLead.desafios || []).length > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-neutral-500">Desafios</p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {(selectedLead.desafios || []).map((d) => (
+                        <span key={d} className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">{d}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {[selectedLead.utm_source, selectedLead.utm_medium, selectedLead.utm_campaign].filter(Boolean).length > 0 && (
+                  <p className="mt-3 break-words text-xs text-neutral-500">Origem: {[selectedLead.utm_source, selectedLead.utm_medium, selectedLead.utm_campaign].filter(Boolean).join(' / ')}</p>
+                )}
+
+                <label htmlFor="lead-message" className="mt-5 block text-sm font-semibold text-neutral-900">Mensagem pronta</label>
+                <textarea
+                  id="lead-message"
+                  value={messages[selectedLead.session_id] ?? defaultMessage(selectedLead)}
+                  onChange={(e) => setMessages((prev) => ({ ...prev, [selectedLead.session_id]: e.target.value }))}
+                  rows={5}
+                  className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#57A4A0]"
+                />
+                <div className="mt-3 space-y-2">
+                  <a
+                    href={waLinkWithMessage(selectedLead.whatsapp, messages[selectedLead.session_id] ?? defaultMessage(selectedLead))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block rounded-full bg-[#50BF41] py-3 text-center text-sm font-bold text-white"
+                  >
+                    Chamar no WhatsApp
+                  </a>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => copyMessage(selectedLead)} className="flex-1 rounded-full border border-neutral-300 bg-white py-2.5 text-sm font-bold text-neutral-700">
+                      {copiedId === selectedLead.session_id ? 'Copiado' : 'Copiar mensagem'}
+                    </button>
+                    {selectedLead.sale_status === 'vendido' ? (
+                      <span className="flex flex-1 items-center justify-center rounded-full bg-green-100 py-2.5 text-sm font-bold text-green-800">
+                        Vendido {brl(selectedLead.sale_value)}{!selectedLead.sale_capi_sent ? ' · Meta pendente' : ''}
                       </span>
                     ) : (
-                      <button type="button" onClick={() => openSale(l)} className="whitespace-nowrap rounded-full border border-[#57A4A0]/40 px-3 py-1.5 text-xs font-bold text-[#57A4A0] hover:bg-[#57A4A0]/10">
+                      <button type="button" onClick={() => openSale(selectedLead)} className="flex-1 rounded-full bg-[#B4155A] py-2.5 text-sm font-bold text-white">
                         Venda fechada
                       </button>
                     )}
-                  </td>
-                  <td className="hidden py-3 pr-3 text-neutral-600 lg:table-cell">
-                    {[l.utm_source, l.utm_medium, l.utm_campaign].filter(Boolean).join(' / ') || '—'}
-                    {l.utm_content && <div className="mt-1 font-semibold text-neutral-900">Anúncio: {l.utm_content}</div>}
-                  </td>
-                  <td className="hidden py-3 pr-3 text-xs text-neutral-600 lg:table-cell">
-                    {(l.objetivos || []).length ? `Obj: ${(l.objetivos || []).join('; ')}` : ''}
-                    {(l.desafios || []).length ? <br /> : null}
-                    {(l.desafios || []).length ? `Des: ${(l.desafios || []).join('; ')}` : ''}
-                    {!l.objetivos?.length && !l.desafios?.length ? '—' : ''}
-                  </td>
-                  <td className="hidden py-3 pr-3 whitespace-nowrap text-neutral-600 md:table-cell">{l.created_at ? new Date(l.created_at).toLocaleString('pt-BR') : '—'}</td>
-                  <td className="py-3">
-                    <div className="flex items-center gap-2">
-                      {l.whatsapp ? (
-                        <a href={waLink(l.whatsapp)} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap rounded-full bg-[#50BF41] px-3 py-1.5 text-xs font-bold text-white">
-                          Chamar no WhatsApp
-                        </a>
-                      ) : (
-                        '—'
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteTarget(l);
-                          setDeleteText('');
-                          setDeleteError('');
-                        }}
-                        title="Excluir lead"
-                        aria-label={`Excluir lead ${l.nome || l.whatsapp || ''}`}
-                        className="rounded-full border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
-                      >
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
-                          <path d="M3 6h18" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                          <path d="M10 11v6" />
-                          <path d="M14 11v6" />
-                        </svg>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={10} className="py-6 text-center text-neutral-500">
-                    Nenhum lead neste filtro ainda. Os parciais aparecem aqui assim que a pessoa informar nome + WhatsApp.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+                    <button
+                      type="button"
+                      onClick={() => { setDeleteTarget(selectedLead); setDeleteText(''); setDeleteError(''); }}
+                      title="Excluir lead"
+                      aria-label={`Excluir lead ${selectedLead.nome || selectedLead.whatsapp || ''}`}
+                      className="rounded-full border border-red-200 bg-white px-3 py-2.5 text-red-600 hover:bg-red-50"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                        <path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M10 11v6" /><path d="M14 11v6" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="py-8 text-center text-sm text-neutral-500">Selecione um lead para ver os detalhes aqui.</p>
+            )}
+          </aside>
         </div>
       </section>
       </>
