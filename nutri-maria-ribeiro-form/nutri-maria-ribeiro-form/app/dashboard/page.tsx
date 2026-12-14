@@ -153,6 +153,97 @@ type FunnelStage = {
   hint: string;
 };
 
+type RecoveryLead = LeadRow & {
+  recovery_status?: string | null;
+  recovery_at?: string | null;
+};
+
+// Recuperação inteligente: quem parou no meio do caminho, agrupado pela
+// etapa em que parou. Quanto mais longe foi, mais quente e maior a prioridade.
+const RECOVERY_GROUPS: {
+  id: string;
+  steps: string[];
+  titulo: string;
+  temperatura: string;
+  classes: string;
+  leitura: string;
+  estrategia: string;
+}[] = [
+  {
+    id: 'investir',
+    steps: ['desafios', 'investir', 'final'],
+    titulo: 'Parou na pergunta do investimento',
+    temperatura: 'Quente',
+    classes: 'bg-red-100 text-red-800',
+    leitura: 'Respondeu objetivos e desafios e travou bem na hora de dizer se está disposta a investir. O interesse existe, a dúvida provavelmente é preço, medo de não funcionar ou vergonha de dizer não.',
+    estrategia: 'Abordar primeiro, no mesmo dia. Reconhecer o que ela contou, tirar a pressão da decisão e abrir espaço para ela perguntar valores e como funciona. Nada de empurrar pacote na primeira mensagem.',
+  },
+  {
+    id: 'desafios',
+    steps: ['objetivos'],
+    titulo: 'Parou nos desafios',
+    temperatura: 'Morno',
+    classes: 'bg-amber-100 text-amber-800',
+    leitura: 'Contou o objetivo, mas não quis abrir os desafios. Pode ser pressa, distração ou receio de se expor. Você já sabe o que ela quer, falta saber o que atrapalha.',
+    estrategia: 'Usar o objetivo que ela declarou como ponte e fazer uma pergunta leve sobre a maior dificuldade hoje. A conversa nasce da resposta dela, não de uma oferta.',
+  },
+  {
+    id: 'objetivos',
+    steps: ['whatsapp', 'nome', 'intro'],
+    titulo: 'Parou logo depois do WhatsApp',
+    temperatura: 'Frio',
+    classes: 'bg-sky-100 text-sky-800',
+    leitura: 'Só deixou nome e telefone. Interesse inicial, mas ainda sem nenhuma informação sobre objetivo. É o grupo mais frio e o maior em volume com o tempo.',
+    estrategia: 'Mensagem curta de apresentação, lembrando do anúncio e perguntando se ficou alguma dúvida. Objetivo aqui é só abrir conversa, sem explicar o acompanhamento inteiro.',
+  },
+];
+
+function recoveryGroupOf(l: LeadRow) {
+  return RECOVERY_GROUPS.find((g) => g.steps.includes(l.last_step || '')) || RECOVERY_GROUPS[2];
+}
+
+function lowerFirst(text: string): string {
+  return text ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
+// Mensagem pronta por etapa, humanizada, sem emoji e sem separadores.
+function recoveryMessage(l: LeadRow): string {
+  const nome = firstName(l.nome) || 'tudo bem';
+  const objetivo = (l.objetivos || [])[0];
+  const desafio = (l.desafios || [])[0];
+  const group = recoveryGroupOf(l).id;
+  if (group === 'investir') {
+    const ponte = desafio
+      ? `Você contou que ${lowerFirst(desafio)} é o que mais pesa para você hoje, e eu entendo bem esse sentimento.`
+      : 'Você respondeu quase tudo e parou bem no finalzinho.';
+    return `Oi ${nome}, aqui é a Maria Ribeiro. Vi que você começou a responder meu formulário depois de ver meu anúncio. ${ponte} Imagino que tenha ficado alguma dúvida sobre como funciona o acompanhamento ou sobre valores. Posso te explicar com calma, sem nenhuma pressão para decidir agora?`;
+  }
+  if (group === 'desafios') {
+    const ponte = objetivo
+      ? `Vi que seu objetivo é ${lowerFirst(objetivo)}.`
+      : 'Vi que você começou a responder meu formulário.';
+    return `Oi ${nome}, aqui é a Maria Ribeiro. ${ponte} Queria entender melhor o que mais te atrapalha hoje para te mostrar o caminho certo. Posso te fazer uma perguntinha rápida por aqui mesmo?`;
+  }
+  return `Oi ${nome}, aqui é a Maria Ribeiro. Vi que você começou a responder meu formulário depois de ver meu anúncio e parou bem no comecinho. Ficou alguma dúvida sobre o acompanhamento? Posso te explicar rapidinho como funciona, sem compromisso.`;
+}
+
+function timeAgo(iso?: string | null): string {
+  if (!iso) return '';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const hours = Math.floor(diffMs / 3600000);
+  if (hours < 1) return 'há menos de 1h';
+  if (hours < 24) return `há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
+
+const RECOVERY_STATUS_LABELS: Record<string, { label: string; classes: string }> = {
+  pendente: { label: 'Pendente', classes: 'bg-neutral-200 text-neutral-800' },
+  chamado: { label: 'Chamado', classes: 'bg-sky-100 text-sky-800' },
+  respondeu: { label: 'Respondeu', classes: 'bg-green-100 text-green-800' },
+  sem_resposta: { label: 'Sem resposta', classes: 'bg-amber-100 text-amber-800' },
+};
+
 const FUNNEL_STAGES: FunnelStage[] = [
   { id: 'intro', label: 'Abriu o formulário', color: '#34D399', width: 100, pulse: false, hint: 'Quem abriu e saiu aqui nem deixou contato.' },
   { id: 'nome', label: 'Chegou ao nome', color: '#2BB673', width: 88, pulse: false, hint: 'Quem chegou ao nome já mostrou interesse.' },
@@ -188,7 +279,7 @@ export default function Dashboard() {
   const [authed, setAuthed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [leads, setLeads] = useState<LeadRow[]>([]);
+  const [leads, setLeads] = useState<RecoveryLead[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [filter, setFilter] = useState<Filter>('todos');
   const [search, setSearch] = useState('');
@@ -215,8 +306,13 @@ export default function Dashboard() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showPlaybook, setShowPlaybook] = useState(false);
 
-  // Coluna lateral: Dashboard (funil) e Roteiros da Maria.
-  const [view, setView] = useState<'funil' | 'roteiros'>('funil');
+  // Coluna lateral: Dashboard (funil), Recuperação e Roteiros da Maria.
+  const [view, setView] = useState<'funil' | 'recuperacao' | 'roteiros'>('funil');
+  const [recoveryFilter, setRecoveryFilter] = useState<'pendentes' | 'chamados' | 'todos'>('pendentes');
+  const [expandedRecoveryId, setExpandedRecoveryId] = useState<string | null>(null);
+  const [recoveryMessages, setRecoveryMessages] = useState<Record<string, string>>({});
+  const [recoveryError, setRecoveryError] = useState('');
+  const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
   const [roteiros, setRoteiros] = useState<RoteiroRow[]>([]);
   const [roteirosLoaded, setRoteirosLoaded] = useState(false);
   const [roteirosLoading, setRoteirosLoading] = useState(false);
@@ -493,17 +589,18 @@ export default function Dashboard() {
     }
   }
 
-  function openView(next: 'funil' | 'roteiros') {
+  function openView(next: 'funil' | 'recuperacao' | 'roteiros') {
     setView(next);
-    // Slug na URL: /dashboard para o funil, /roteiros para os roteiros.
-    window.history.pushState(null, '', next === 'roteiros' ? '/roteiros' : '/dashboard');
+    // Slug na URL: /dashboard para o funil, /recuperacao e /roteiros nas outras abas.
+    window.history.pushState(null, '', next === 'roteiros' ? '/roteiros' : next === 'recuperacao' ? '/recuperacao' : '/dashboard');
     if (next === 'roteiros' && !roteirosLoaded && !roteirosLoading) void loadRoteiros();
   }
 
-  // Abrir direto por /roteiros (ou voltar/avançar no navegador) cai na aba certa.
+  // Abrir direto por /roteiros ou /recuperacao (ou voltar/avançar) cai na aba certa.
   useEffect(() => {
     const syncFromUrl = () => {
-      setView(window.location.pathname.startsWith('/roteiros') ? 'roteiros' : 'funil');
+      const path = window.location.pathname;
+      setView(path.startsWith('/roteiros') ? 'roteiros' : path.startsWith('/recuperacao') ? 'recuperacao' : 'funil');
     };
     syncFromUrl();
     window.addEventListener('popstate', syncFromUrl);
@@ -656,6 +753,64 @@ export default function Dashboard() {
     return [...list].sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
   }, [roteiros, roteiroSearch, roteiroStatusFilter, roteiroTagFilter, roteiroSort]);
 
+  // --- Recuperação de quem parou no meio do caminho ---
+
+  const partialLeads = useMemo(
+    () => leads.filter((l) => l.status === 'parcial' && l.whatsapp),
+    [leads],
+  );
+
+  const recoverySummary = useMemo(() => {
+    const statusOf = (l: RecoveryLead) => l.recovery_status || 'pendente';
+    return {
+      total: partialLeads.length,
+      pendentes: partialLeads.filter((l) => statusOf(l) === 'pendente').length,
+      chamados: partialLeads.filter((l) => statusOf(l) === 'chamado').length,
+      responderam: partialLeads.filter((l) => statusOf(l) === 'respondeu').length,
+      semResposta: partialLeads.filter((l) => statusOf(l) === 'sem_resposta').length,
+    };
+  }, [partialLeads]);
+
+  const recoveryGroups = useMemo(() => {
+    const visible = partialLeads.filter((l) => {
+      const s = l.recovery_status || 'pendente';
+      if (recoveryFilter === 'pendentes') return s === 'pendente';
+      if (recoveryFilter === 'chamados') return s !== 'pendente';
+      return true;
+    });
+    return RECOVERY_GROUPS.map((group) => ({
+      group,
+      leads: visible
+        .filter((l) => recoveryGroupOf(l).id === group.id)
+        .sort((a, b) => new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime()),
+    }));
+  }, [partialLeads, recoveryFilter]);
+
+  async function markRecovery(l: RecoveryLead, status: 'pendente' | 'chamado' | 'respondeu' | 'sem_resposta') {
+    setMarkingRecoveryId(l.session_id);
+    setRecoveryError('');
+    try {
+      const res = await fetch('/api/leads/recovery', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-dashboard-password': password },
+        body: JSON.stringify({ session_id: l.session_id, recovery_status: status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Não foi possível registrar o contato.');
+      setLeads((prev) =>
+        prev.map((x) =>
+          x.session_id === l.session_id
+            ? { ...x, recovery_status: data.lead.recovery_status, recovery_at: data.lead.recovery_at }
+            : x,
+        ),
+      );
+    } catch (err) {
+      setRecoveryError(err instanceof Error ? err.message : 'Erro ao registrar o contato.');
+    } finally {
+      setMarkingRecoveryId(null);
+    }
+  }
+
   if (!authed) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5">
@@ -686,6 +841,17 @@ export default function Dashboard() {
             >
               Dashboard
               <span className={`block text-xs font-semibold ${view === 'funil' ? 'text-white/80' : 'text-neutral-500'}`}>Funil e leads</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openView('recuperacao')}
+              aria-pressed={view === 'recuperacao'}
+              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-bold transition lg:flex-none ${view === 'recuperacao' ? 'bg-[#E8833A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+            >
+              Recuperação
+              <span className={`block text-xs font-semibold ${view === 'recuperacao' ? 'text-white/80' : 'text-neutral-500'}`}>
+                Parou no meio{recoverySummary.pendentes ? ` · ${recoverySummary.pendentes} pendente${recoverySummary.pendentes > 1 ? 's' : ''}` : ''}
+              </span>
             </button>
             <button
               type="button"
@@ -1148,6 +1314,163 @@ export default function Dashboard() {
           </table>
         </div>
       </section>
+      </>
+      )}
+
+      {view === 'recuperacao' && (
+      <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-neutral-900">Recuperação — quem parou no meio</h1>
+          <p className="text-sm text-neutral-500">Quem deixou o WhatsApp e não terminou o formulário, separado pela etapa em que parou. Comece pelos quentes.</p>
+        </div>
+      </div>
+
+      {recoveryError && (
+        <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-200">{recoveryError}</p>
+      )}
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[
+          ['Pararam no meio', recoverySummary.total],
+          ['Pendentes', recoverySummary.pendentes],
+          ['Chamados', recoverySummary.chamados],
+          ['Responderam', recoverySummary.responderam],
+          ['Sem resposta', recoverySummary.semResposta],
+        ].map(([label, value]) => (
+          <div key={String(label)} className="rounded-2xl border border-neutral-200 bg-white p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-500">{label}</p>
+            <p className="mt-1 text-3xl font-bold text-neutral-900">{value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 flex flex-wrap gap-2">
+        {([
+          ['pendentes', `Fila de pendentes (${recoverySummary.pendentes})`],
+          ['chamados', `Já contatados (${recoverySummary.total - recoverySummary.pendentes})`],
+          ['todos', `Todos (${recoverySummary.total})`],
+        ] as const).map(([f, label]) => (
+          <button
+            key={f}
+            type="button"
+            onClick={() => setRecoveryFilter(f)}
+            aria-pressed={recoveryFilter === f}
+            className={`rounded-full px-4 py-2 text-sm font-semibold ${recoveryFilter === f ? 'bg-[#E8833A] text-white' : 'bg-white text-neutral-700 ring-1 ring-neutral-200'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {recoverySummary.total === 0 && (
+        <section className="mt-6 rounded-2xl border border-neutral-200 bg-white p-8 text-center">
+          <p className="text-sm font-semibold text-neutral-700">Ninguém parou no meio do caminho ainda.</p>
+          <p className="mt-1 text-sm text-neutral-500">Assim que alguém deixar o WhatsApp e não terminar o formulário, a pessoa aparece aqui, na etapa em que parou.</p>
+        </section>
+      )}
+
+      {recoveryGroups.map(({ group, leads: groupLeads }) => (
+        <section key={group.id} className="mt-6 rounded-2xl border border-neutral-200 bg-white p-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold text-neutral-900">{group.titulo}</h2>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${group.classes}`}>{group.temperatura}</span>
+            <span className="text-sm font-semibold text-neutral-500">{groupLeads.length} {groupLeads.length === 1 ? 'pessoa' : 'pessoas'}</span>
+          </div>
+          <p className="mt-2 text-sm text-neutral-600">{group.leitura}</p>
+          <p className="mt-1 text-sm text-neutral-600"><span className="font-bold text-neutral-800">Como abordar:</span> {group.estrategia}</p>
+
+          <div className="mt-4 space-y-3">
+            {groupLeads.length === 0 && (
+              <p className="py-3 text-sm text-neutral-500">Ninguém nesta etapa {recoveryFilter === 'pendentes' ? 'aguardando contato' : 'neste filtro'}.</p>
+            )}
+            {groupLeads.map((l) => {
+              const expanded = expandedRecoveryId === l.session_id;
+              const status = l.recovery_status || 'pendente';
+              const statusInfo = RECOVERY_STATUS_LABELS[status] || RECOVERY_STATUS_LABELS.pendente;
+              const msg = recoveryMessages[l.session_id] ?? recoveryMessage(l);
+              const followUpDue = status === 'chamado' && l.recovery_at && Date.now() - new Date(l.recovery_at).getTime() > 24 * 3600000;
+              return (
+                <article key={l.session_id} className={`rounded-2xl border bg-neutral-50 ${expanded ? 'border-[#E8833A]/50 p-4' : 'border-neutral-200 px-4 py-3'}`}>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedRecoveryId(expanded ? null : l.session_id)}
+                    className="flex w-full items-center gap-3 text-left"
+                    aria-expanded={expanded}
+                  >
+                    <span className={`shrink-0 text-neutral-400 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden="true">›</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-bold text-neutral-900">{l.nome || 'Sem nome'} <span className="text-sm font-semibold text-neutral-500">{l.whatsapp}</span></span>
+                      <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
+                        <span className={`rounded-full px-2 py-0.5 font-bold ${statusInfo.classes}`}>{statusInfo.label}</span>
+                        <span>parou {timeAgo(l.updated_at || l.created_at)}</span>
+                        {(l.objetivos || []).length > 0 && <span>Objetivo: {(l.objetivos || []).join(', ')}</span>}
+                        {followUpDue && <span className="rounded-full bg-amber-100 px-2 py-0.5 font-bold text-amber-800">Toque gentil de 24h</span>}
+                        {l.utm_content && <span>Anúncio: {l.utm_content}</span>}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs font-bold text-neutral-400">{expanded ? 'Reduzir' : 'Abordar'}</span>
+                  </button>
+                  {expanded && (
+                    <div className="mt-4">
+                      {((l.objetivos || []).length > 0 || (l.desafios || []).length > 0) && (
+                        <div className="rounded-xl bg-white p-4 text-sm text-neutral-700 ring-1 ring-neutral-200">
+                          {(l.objetivos || []).length > 0 && <p><span className="font-bold text-neutral-900">Objetivos:</span> {(l.objetivos || []).join('; ')}</p>}
+                          {(l.desafios || []).length > 0 && <p className="mt-1"><span className="font-bold text-neutral-900">Desafios:</span> {(l.desafios || []).join('; ')}</p>}
+                        </div>
+                      )}
+                      <label htmlFor={`recovery-msg-${l.session_id}`} className="mt-4 block text-sm font-semibold text-neutral-900">Mensagem pronta para esta etapa</label>
+                      <textarea
+                        id={`recovery-msg-${l.session_id}`}
+                        value={msg}
+                        onChange={(e) => setRecoveryMessages((prev) => ({ ...prev, [l.session_id]: e.target.value }))}
+                        rows={5}
+                        className="mt-1 w-full rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm leading-relaxed outline-none focus:border-[#E8833A]"
+                      />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <a
+                          href={waLinkWithMessage(l.whatsapp, msg)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => { if (status === 'pendente') void markRecovery(l, 'chamado'); }}
+                          className="rounded-full bg-[#50BF41] px-4 py-2 text-sm font-bold text-white"
+                        >
+                          Chamar no WhatsApp
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {}); }}
+                          className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-700"
+                        >
+                          Copiar mensagem
+                        </button>
+                        {status !== 'respondeu' && (
+                          <button type="button" disabled={markingRecoveryId === l.session_id} onClick={() => markRecovery(l, 'respondeu')} className="rounded-full bg-green-100 px-4 py-2 text-sm font-bold text-green-800 disabled:opacity-40">
+                            Respondeu
+                          </button>
+                        )}
+                        {status !== 'sem_resposta' && status !== 'pendente' && (
+                          <button type="button" disabled={markingRecoveryId === l.session_id} onClick={() => markRecovery(l, 'sem_resposta')} className="rounded-full bg-amber-100 px-4 py-2 text-sm font-bold text-amber-800 disabled:opacity-40">
+                            Sem resposta
+                          </button>
+                        )}
+                        {status !== 'pendente' && (
+                          <button type="button" disabled={markingRecoveryId === l.session_id} onClick={() => markRecovery(l, 'pendente')} className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-bold text-neutral-700 disabled:opacity-40">
+                            Voltar p/ pendente
+                          </button>
+                        )}
+                      </div>
+                      {l.recovery_at && status !== 'pendente' && (
+                        <p className="mt-2 text-xs text-neutral-500">Último contato registrado {timeAgo(l.recovery_at)}.</p>
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
       </>
       )}
 
