@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { LeadRow } from '@/lib/supabase';
 
 type EventRow = { session_id: string; event_name: string; step: string | null; created_at: string };
@@ -495,8 +495,25 @@ export default function Dashboard() {
 
   function openView(next: 'funil' | 'roteiros') {
     setView(next);
+    // Slug na URL: /dashboard para o funil, /roteiros para os roteiros.
+    window.history.pushState(null, '', next === 'roteiros' ? '/roteiros' : '/dashboard');
     if (next === 'roteiros' && !roteirosLoaded && !roteirosLoading) void loadRoteiros();
   }
+
+  // Abrir direto por /roteiros (ou voltar/avançar no navegador) cai na aba certa.
+  useEffect(() => {
+    const syncFromUrl = () => {
+      setView(window.location.pathname.startsWith('/roteiros') ? 'roteiros' : 'funil');
+    };
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
+
+  useEffect(() => {
+    if (authed && view === 'roteiros' && !roteirosLoaded && !roteirosLoading) void loadRoteiros();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authed, view]);
 
   function openNewRoteiro() {
     setEditingRoteiroId(null);
