@@ -381,6 +381,7 @@ export default function Dashboard() {
   const [markingRecoveryId, setMarkingRecoveryId] = useState<string | null>(null);
   const [selectedLeadId, setSelectedLeadId] = useState<string | null>(null);
   const [hideSensitive, setHideSensitive] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [nowHour, setNowHour] = useState(() => new Date().getHours());
 
   useEffect(() => {
@@ -393,8 +394,18 @@ export default function Dashboard() {
   useEffect(() => {
     try {
       setHideSensitive(window.localStorage.getItem('dashboard-hide-sensitive') === '1');
+      setSidebarCollapsed(window.localStorage.getItem('dashboard-sidebar-collapsed') === '1');
     } catch {}
   }, []);
+
+  function toggleSidebar() {
+    setSidebarCollapsed((v) => {
+      try {
+        window.localStorage.setItem('dashboard-sidebar-collapsed', v ? '0' : '1');
+      } catch {}
+      return !v;
+    });
+  }
 
   function toggleSensitive() {
     setHideSensitive((v) => {
@@ -957,48 +968,101 @@ export default function Dashboard() {
 
   return (
     <main className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-5 pb-32 pt-8 lg:flex-row lg:px-10 lg:pb-8">
-      <aside className="fixed inset-x-0 bottom-0 z-40 shrink-0 px-3 pb-3 lg:static lg:w-60 lg:px-0 lg:pb-0">
-        <div className="rounded-2xl border border-neutral-200 bg-white p-2 shadow-lg lg:sticky lg:top-8 lg:p-3 lg:shadow-none">
-          <p className="hidden px-2 pb-2 text-xs font-bold uppercase tracking-wide text-neutral-500 lg:block">Maria Ribeiro</p>
-          <nav className="flex gap-2 lg:flex-col" aria-label="Áreas do dashboard">
+      <aside className={`fixed inset-x-0 bottom-0 z-40 shrink-0 px-3 pb-3 transition-[width] duration-300 lg:static lg:px-0 lg:pb-0 ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-52'}`}>
+        <div className="rounded-2xl border border-neutral-200/80 bg-white/95 p-1.5 shadow-lg backdrop-blur lg:sticky lg:top-8 lg:p-2 lg:shadow-none">
+          <div className={`hidden items-center pb-1.5 pt-1 lg:flex ${sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-2'}`}>
+            {!sidebarCollapsed && (
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-neutral-400">Maria Ribeiro</p>
+            )}
             <button
               type="button"
-              onClick={() => openView('funil')}
-              aria-pressed={view === 'funil'}
-              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'funil' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+              onClick={toggleSidebar}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+              title={sidebarCollapsed ? 'Expandir menu' : 'Recolher menu'}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-800"
             >
-              Dashboard
-              <span className={`hidden text-xs font-semibold lg:block ${view === 'funil' ? 'text-white/80' : 'text-neutral-500'}`}>Funil e leads</span>
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" className="h-5 w-5" aria-hidden="true">
+                <line x1="4" x2="20" y1="6" y2="6" />
+                <line x1="4" x2="20" y1="12" y2="12" />
+                <line x1="4" x2="20" y1="18" y2="18" />
+              </svg>
             </button>
-            <button
-              type="button"
-              onClick={() => openView('recuperacao')}
-              aria-pressed={view === 'recuperacao'}
-              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'recuperacao' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
-            >
-              Recuperação
-              <span className={`hidden text-xs font-semibold lg:block ${view === 'recuperacao' ? 'text-white/80' : 'text-neutral-500'}`}>
-                Parou no meio{recoverySummary.pendentes ? ` · ${recoverySummary.pendentes} pendente${recoverySummary.pendentes > 1 ? 's' : ''}` : ''}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openView('roteiros')}
-              aria-pressed={view === 'roteiros'}
-              className={`flex-1 rounded-xl px-2 py-2.5 text-center text-sm font-bold transition lg:flex-none lg:px-4 lg:py-3 lg:text-left ${view === 'roteiros' ? 'bg-[#57A4A0] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
-            >
-              Roteiros
-              <span className={`hidden text-xs font-semibold lg:block ${view === 'roteiros' ? 'text-white/80' : 'text-neutral-500'}`}>
-                Vídeos da Maria{roteirosLoaded ? ` · ${roteiros.length}` : ''}
-              </span>
-            </button>
+          </div>
+          <nav className="flex gap-1.5 lg:flex-col lg:gap-1" aria-label="Áreas do dashboard">
+            {[
+              {
+                id: 'funil' as const,
+                label: 'Dashboard',
+                hint: 'Funil e leads',
+                badge: '',
+                icon: (
+                  <>
+                    <path d="M4 20V10" />
+                    <path d="M10 20V4" />
+                    <path d="M16 20v-7" />
+                    <path d="M22 20H2" />
+                  </>
+                ),
+              },
+              {
+                id: 'recuperacao' as const,
+                label: 'Recuperação',
+                hint: `Parou no meio${recoverySummary.pendentes ? ` · ${recoverySummary.pendentes} pendente${recoverySummary.pendentes > 1 ? 's' : ''}` : ''}`,
+                badge: recoverySummary.pendentes ? String(recoverySummary.pendentes) : '',
+                icon: (
+                  <>
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </>
+                ),
+              },
+              {
+                id: 'roteiros' as const,
+                label: 'Roteiros',
+                hint: `Vídeos da Maria${roteirosLoaded ? ` · ${roteiros.length}` : ''}`,
+                badge: '',
+                icon: (
+                  <>
+                    <rect x="3" y="5" width="18" height="14" rx="3" />
+                    <path d="m10 9 5 3-5 3z" />
+                  </>
+                ),
+              },
+            ].map((item) => {
+              const active = view === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => openView(item.id)}
+                  aria-pressed={active}
+                  aria-label={item.label}
+                  title={sidebarCollapsed ? item.label : undefined}
+                  className={`relative flex flex-1 items-center justify-center gap-2.5 rounded-xl px-2 py-2 text-center text-[13px] font-semibold transition lg:flex-none lg:py-2.5 ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'lg:justify-start lg:px-3 lg:text-left'} ${active ? 'bg-[#57A4A0]/12 text-[#2F6F6C]' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'}`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
+                    {item.icon}
+                  </svg>
+                  <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
+                    {item.label}
+                    <span className={`hidden text-[11px] font-medium leading-tight lg:block ${active ? 'text-[#2F6F6C]/70' : 'text-neutral-400'}`}>{item.hint}</span>
+                  </span>
+                  {item.badge && (
+                    <span className={`absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#B4155A] px-1 text-[10px] font-bold leading-none text-white ${sidebarCollapsed ? '' : 'lg:hidden'}`}>
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </nav>
           <button
             type="button"
             onClick={toggleSensitive}
             aria-pressed={hideSensitive}
             title={hideSensitive ? 'Mostrar o celular dos leads' : 'Ocultar o celular dos leads, mantendo os 4 últimos números'}
-            className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition lg:justify-start lg:px-4 ${hideSensitive ? 'bg-[#B4155A] text-white' : 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200'}`}
+            className={`mt-1.5 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-[13px] font-semibold transition lg:py-2.5 ${sidebarCollapsed ? 'lg:px-0' : 'lg:justify-start lg:px-3'} ${hideSensitive ? 'bg-[#B4155A] text-white' : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900'}`}
           >
             {hideSensitive ? (
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden="true">
@@ -1013,7 +1077,7 @@ export default function Dashboard() {
                 <circle cx="12" cy="12" r="3" />
               </svg>
             )}
-            <span className="hidden sm:inline">{hideSensitive ? 'Dados ocultos' : 'Ocultar dados'}</span>
+            <span className={`hidden sm:inline ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{hideSensitive ? 'Dados ocultos' : 'Ocultar dados'}</span>
           </button>
         </div>
       </aside>
