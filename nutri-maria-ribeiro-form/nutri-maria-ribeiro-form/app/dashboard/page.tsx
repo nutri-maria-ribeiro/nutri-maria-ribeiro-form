@@ -1087,8 +1087,8 @@ export default function Dashboard() {
       <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-neutral-900">Dashboard — Maria Ribeiro</h1>
-          <p className="text-sm text-neutral-500">{saudacao}, Maria. Leads, cliques e abandono por etapa do funil.</p>
+          <h1 className="text-2xl font-bold text-neutral-900">{saudacao}, Maria</h1>
+          <p className="text-sm text-neutral-500">Leads, cliques e abandono por etapa do funil.</p>
         </div>
         <button onClick={exportCsv} className="rounded-full bg-[#57A4A0] px-5 py-2.5 font-semibold text-white">
           Exportar CSV ({filtered.length})
