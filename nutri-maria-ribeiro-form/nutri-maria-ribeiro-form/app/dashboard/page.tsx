@@ -953,8 +953,8 @@ export default function Dashboard() {
   if (!authed) {
     return (
       <main className="mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5">
-        <h1 className="text-2xl font-bold text-neutral-900">Dashboard — Maria Ribeiro</h1>
-        <p className="mt-2 text-sm text-neutral-600">Digite a senha do dashboard (variável DASHBOARD_PASSWORD na Vercel).</p>
+        <h1 className="text-2xl font-bold text-neutral-900">{saudacao}, Maria</h1>
+        <p className="mt-2 text-sm text-neutral-600">Digite a sua senha de segurança</p>
         <form onSubmit={login} className="mt-6 space-y-3">
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha do dashboard" autoFocus className="w-full rounded-xl border border-neutral-300 px-4 py-3 outline-none focus:border-[#57A4A0]" />
           {error && <p className="text-sm text-red-600">{error}</p>}
